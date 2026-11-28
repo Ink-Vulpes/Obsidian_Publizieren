@@ -28,6 +28,10 @@ static HIGHLIGHT_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"==([^=\n][^\n]*?)==").unwrap());
 static CODE_PROTECT_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?s)```[^`]*?```|`[^`\n]+`").unwrap());
+// Matches standard markdown images whose src is a YouTube or youtu.be URL
+static YOUTUBE_MD_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"!\[([^\]]*)\]\((https?://(?:www\.)?(?:youtube\.com/watch\?[^\s)]*v=|youtu\.be/|youtube\.com/embed/)([A-Za-z0-9_\-]{11})[^\s)]*)\)").unwrap()
+});
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TocEntry {
@@ -65,6 +69,7 @@ pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool) -> ParsedNot
     // Protect math expressions BEFORE comrak so _ * < > are not mangled
     let (body_no_math, math_slots) = protect_math(body);
     let processed = preprocess_highlights(&body_no_math);
+    let processed = preprocess_youtube(&processed);
     let processed = preprocess_embeds(&processed, vault, sees_all);
     let processed = preprocess_wikilinks(&processed, vault);
 
@@ -120,6 +125,22 @@ fn parse_frontmatter_map(fm: Option<&str>) -> HashMap<String, String> {
         }
     }
     map
+}
+
+fn preprocess_youtube(content: &str) -> String {
+    YOUTUBE_MD_RE
+        .replace_all(content, |caps: &regex::Captures| {
+            let video_id = caps.get(3).map(|m| m.as_str()).unwrap_or("");
+            format!(
+                "\n\n<figure class=\"embed-youtube\">\
+                 <iframe src=\"https://www.youtube-nocookie.com/embed/{}\" \
+                 title=\"YouTube video\" frameborder=\"0\" allowfullscreen \
+                 allow=\"accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture\" \
+                 loading=\"lazy\"></iframe></figure>\n\n",
+                video_id
+            )
+        })
+        .into_owned()
 }
 
 fn highlight_color_class(text: &str) -> (&str, &str) {
