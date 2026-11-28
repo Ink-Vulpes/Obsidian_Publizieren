@@ -24,6 +24,10 @@ static MATH_BLOCK_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"(?s)\$\$(.+?)\$\$").unwrap());
 static MATH_INLINE_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"\$([^\$\n]+?)\$").unwrap());
+static HIGHLIGHT_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"==([^=\n][^\n]*?)==").unwrap());
+static CODE_PROTECT_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?s)```[^`]*?```|`[^`\n]+`").unwrap());
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TocEntry {
@@ -60,7 +64,8 @@ pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool) -> ParsedNot
     let body = &crate::parser::bases::render_base_blocks(body, vault, sees_all);
     // Protect math expressions BEFORE comrak so _ * < > are not mangled
     let (body_no_math, math_slots) = protect_math(body);
-    let processed = preprocess_embeds(&body_no_math, vault, sees_all);
+    let processed = preprocess_highlights(&body_no_math);
+    let processed = preprocess_embeds(&processed, vault, sees_all);
     let processed = preprocess_wikilinks(&processed, vault);
 
     let mut opts = comrak::Options::default();
@@ -115,6 +120,44 @@ fn parse_frontmatter_map(fm: Option<&str>) -> HashMap<String, String> {
         }
     }
     map
+}
+
+fn highlight_color_class(text: &str) -> (&str, &str) {
+    let t = text.trim_start();
+    if t.starts_with("🔴") { return ("highlight-red",    t.trim_start_matches("🔴").trim_start()); }
+    if t.starts_with("🟠") { return ("highlight-orange", t.trim_start_matches("🟠").trim_start()); }
+    if t.starts_with("🟡") { return ("highlight-yellow", t.trim_start_matches("🟡").trim_start()); }
+    if t.starts_with("🟢") { return ("highlight-green",  t.trim_start_matches("🟢").trim_start()); }
+    if t.starts_with("🔵") { return ("highlight-blue",   t.trim_start_matches("🔵").trim_start()); }
+    if t.starts_with("🟣") { return ("highlight-purple", t.trim_start_matches("🟣").trim_start()); }
+    ("", text)
+}
+
+fn preprocess_highlights(content: &str) -> String {
+    let mut slots: Vec<String> = Vec::new();
+    let protected = CODE_PROTECT_RE.replace_all(content, |caps: &regex::Captures| {
+        let idx = slots.len();
+        slots.push(caps[0].to_string());
+        format!("\x00HLCODE{}\x00", idx)
+    });
+
+    let replaced = HIGHLIGHT_RE
+        .replace_all(&protected, |caps: &regex::Captures| {
+            let inner = caps.get(1).map(|m| m.as_str()).unwrap_or("");
+            let (class, text) = highlight_color_class(inner);
+            if class.is_empty() {
+                format!(r#"<mark>{}</mark>"#, inner)
+            } else {
+                format!(r#"<mark class="{}">{}</mark>"#, class, text)
+            }
+        })
+        .into_owned();
+
+    let mut result = replaced;
+    for (i, slot) in slots.iter().enumerate() {
+        result = result.replace(&format!("\x00HLCODE{}\x00", i), slot);
+    }
+    result
 }
 
 fn preprocess_wikilinks(content: &str, vault: &Vault) -> String {
