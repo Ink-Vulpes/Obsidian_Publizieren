@@ -913,53 +913,145 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .graph-node text { font-size: 7px; fill: var(--ctp-subtext0); pointer-events: none; text-anchor: middle; }
 .graph-link line { stroke: var(--ctp-surface0); stroke-width: 1; stroke-opacity: 0.6; }
 
-/* ── Canvas ──────────────────────────────────── */
+/* ── Canvas (static/js/canvas.js) ────────────── */
+.canvas-article { max-width: none; }
+.canvas-app { position: relative; }
 .canvas-viewport {
-  width: 100%;
-  height: 70vh;
-  min-height: 400px;
-  border: var(--border-panel);
-  border-radius: var(--radius);
-  overflow: hidden;
   position: relative;
-  background: var(--bg-code);
+  width: 100%;
+  height: calc(100vh - 13rem);
+  min-height: 420px;
+  overflow: hidden;
+  border: var(--border-panel);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-sidebar);
+  /* Dot grid; size and position follow pan/zoom (set in canvas.js). */
+  background-image: radial-gradient(circle, var(--ctp-surface1) 1px, transparent 1.2px);
+  background-size: 20px 20px;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
-.canvas-viewport:active { cursor: grabbing; }
+.canvas-viewport:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.canvas-viewport.is-panning { cursor: grabbing; }
 .canvas-empty {
   display: flex;
   align-items: center;
   justify-content: center;
   height: 100%;
+  margin: 0;
   color: var(--gray);
   font-size: 0.9rem;
 }
-.canvas-svg { transform-origin: 0 0; transition: none; }
+.canvas-world { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-origin: 0 0; }
+.canvas-layer { position: absolute; top: 0; left: 0; }
+.canvas-edges { position: absolute; overflow: visible; pointer-events: none; }
 
-.canvas-node rect {
-  fill: var(--bg-card);
-  stroke: var(--secondary);
-  stroke-width: 1.5;
-}
-.canvas-node-group rect, .canvas-group rect {
-  fill: none;
-  stroke: var(--gray);
-  stroke-width: 1;
-  stroke-dasharray: 5 3;
-}
-.canvas-group rect { rx: 8; }
-.canvas-group-label { font-size: 12px; fill: var(--gray); font-family: var(--font-body); }
-.canvas-edge { fill: none; stroke: var(--secondary); stroke-width: 1.5; }
-.canvas-edge-label { font-size: 10px; fill: var(--darkgray); text-anchor: middle; }
-.canvas-node-text {
-  font-size: 12px;
-  color: var(--dark);
-  line-height: 1.4;
+.canvas-node { position: absolute; box-sizing: border-box; --node-color: var(--ctp-surface2); }
+.canvas-node-box {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 6;
-  -webkit-box-orient: vertical;
+  border: 2px solid var(--node-color);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--node-color) 8%, var(--bg-card));
+  box-shadow: var(--shadow-panel);
 }
+.canvas-node-label,
+.canvas-group-label {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  max-width: 100%;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--darkgray);
+}
+.canvas-node-label a { color: inherit; text-decoration: none; font-weight: 600; }
+.canvas-node-label a:hover { color: var(--secondary); text-decoration: underline; }
+.canvas-subpath { color: var(--gray); font-weight: 400; }
+.canvas-node-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 18px;
+  font-size: 16px;
+  line-height: 1.55;
+  user-select: text;
+  cursor: auto;
+}
+.canvas-node-content > :first-child { margin-top: 0; }
+.canvas-node-content > :last-child { margin-bottom: 0; }
+.canvas-node-content.markdown-body h1, .canvas-node-content.markdown-body h2 { font-size: 1.35em; margin: 0.3em 0 0.4em; border: none; }
+.canvas-node-content.markdown-body h3 { font-size: 1.15em; }
+.canvas-node-content .anchor-link { display: none; }
+.canvas-node-image { flex: 1; min-height: 0; display: flex; background: var(--bg-sidebar); }
+.canvas-node-image img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.canvas-link-card, .canvas-file-card, .canvas-missing { display: flex; align-items: center; gap: 0.75rem; }
+.canvas-link-card svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--ctp-overlay1); }
+.canvas-link-card a, .canvas-link-card > span { display: flex; flex-direction: column; min-width: 0; color: var(--dark); text-decoration: none; }
+.canvas-link-card a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8em; color: var(--ctp-blue); }
+.canvas-file-card a { color: var(--ctp-blue); }
+.canvas-missing { color: var(--gray); font-style: italic; }
+
+.canvas-group { border: 2px solid var(--node-color); border-radius: 14px; background: color-mix(in srgb, var(--node-color) 7%, transparent); }
+.canvas-group-bg { position: absolute; inset: 0; border-radius: 12px; pointer-events: none; opacity: 0.85; }
+.canvas-group-bg-cover { background-size: cover; background-position: center; }
+.canvas-group-bg-ratio { background-size: contain; background-position: center; background-repeat: no-repeat; }
+.canvas-group-bg-repeat { background-repeat: repeat; background-size: auto; }
+.canvas-group-label {
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--node-color) 18%, var(--bg-card));
+  color: var(--dark);
+  font-weight: 600;
+}
+
+.canvas-edge { fill: none; stroke: var(--ctp-overlay1); stroke-width: 3; stroke-linecap: round; }
+.canvas-arrow { fill: var(--ctp-overlay1); }
+.canvas-edge-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 10px;
+  border: 1px solid var(--node-color, var(--ctp-surface1));
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--dark);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.canvas-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: var(--border-panel);
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-panel);
+}
+.canvas-controls button {
+  display: flex;
+  padding: 6px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--darkgray);
+  cursor: pointer;
+}
+.canvas-controls button:hover { background: var(--ctp-surface0); color: var(--dark); }
+.canvas-controls svg { width: 16px; height: 16px; }
+.canvas-zoom-level { min-width: 3.2rem; padding: 0 6px; text-align: center; font-size: 0.78rem; color: var(--gray); font-variant-numeric: tabular-nums; }
 
 /* ── Excalidraw ──────────────────────────────── */
 .excalidraw-container {
