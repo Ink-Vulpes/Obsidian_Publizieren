@@ -191,6 +191,9 @@ pub struct NoteEntry {
     pub frontmatter: HashMap<String, String>,
     /// Group names required to see this note (empty = visible to all).
     pub required_groups: Vec<String>,
+    /// File timestamps (unix seconds); see `crate::sorting` for frontmatter dates.
+    pub file_created: Option<i64>,
+    pub file_modified: Option<i64>,
 }
 
 /// Extensions that are served as vault assets (not rendered as notes).
@@ -364,6 +367,15 @@ impl Vault {
 
             notes_by_name.entry(title.to_lowercase()).or_default().push(slug.clone());
 
+            let unix = |t: std::io::Result<std::time::SystemTime>| {
+                t.ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+            };
+            let fs_meta = entry.metadata().ok();
+            let file_created = fs_meta.as_ref().and_then(|m| unix(m.created()));
+            let file_modified = fs_meta.as_ref().and_then(|m| unix(m.modified()));
+
             notes.insert(
                 slug.clone(),
                 NoteEntry {
@@ -377,6 +389,8 @@ impl Vault {
                     is_published,
                     frontmatter,
                     required_groups,
+                    file_created,
+                    file_modified,
                 },
             );
         }

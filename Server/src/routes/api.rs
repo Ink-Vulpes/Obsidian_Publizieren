@@ -200,6 +200,13 @@ pub async fn upload_files(
             .and_then(|v| v.to_str().ok())
             .map(|s| s.to_string())
             .unwrap_or_else(|| filename.clone());
+        // Client's modification time (ms since epoch), so "last edited" survives the sync.
+        let client_mtime = field
+            .headers()
+            .get("x-file-mtime")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(|ms| std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms));
 
         let rel_clean = rel_path.replace('\\', "/");
         let rel_pb = std::path::PathBuf::from(&rel_clean);
@@ -244,6 +251,11 @@ pub async fn upload_files(
             {
                 use std::os::unix::fs::PermissionsExt;
                 let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644));
+            }
+            if let Some(mtime) = client_mtime {
+                if let Err(e) = std::fs::File::options().write(true).open(&target).and_then(|f| f.set_modified(mtime)) {
+                    tracing::warn!("{}: could not keep modification time: {}", rel_path, e);
+                }
             }
             let checksum = hex::encode(sha2::Sha256::digest(&data));
             let _ = crate::db::upsert_vault_file(

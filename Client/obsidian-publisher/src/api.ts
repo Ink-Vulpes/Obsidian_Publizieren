@@ -115,7 +115,8 @@ export class ApiClient {
 		return d.file_manifest;
 	}
 
-	async uploadFile(relPath: string, data: ArrayBuffer): Promise<boolean> {
+	/** `mtime` (ms since epoch) is kept on the server so "last edited" survives the sync. */
+	async uploadFile(relPath: string, data: ArrayBuffer, mtime?: number): Promise<boolean> {
 		const token = await this.ensureToken();
 		const boundary = '----ObsidianPluginUpload';
 		const headerStr = [
@@ -123,6 +124,7 @@ export class ApiClient {
 			`Content-Disposition: form-data; name="file"; filename="${relPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`,
 			'Content-Type: application/octet-stream',
 			`x-file-path: ${relPath}`,
+			...(mtime ? [`x-file-mtime: ${Math.round(mtime)}`] : []),
 			'',
 			'',
 		].join('\r\n');

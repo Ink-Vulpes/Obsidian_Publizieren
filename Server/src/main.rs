@@ -13,6 +13,7 @@ mod graphql;
 mod parser;
 mod query;
 mod routes;
+mod sorting;
 mod vault;
 
 pub use config::Config;

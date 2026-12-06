@@ -24,3 +24,11 @@ h1, h2, h3, h4, h5, h6 { break-after: avoid; }
 img, figure, table, pre, .callout, .math-block, .excalidraw-embed { break-inside: avoid; }
 .excalidraw-embed svg { max-height: none !important; }
 .excalidraw-loading { display: none; }
+
+/* Bases: keep view name, count and data; drop the controls. */
+.base-actions, .base-col-resize, .base-view-btn svg:last-child { display: none !important; }
+.base-view-btn { padding-left: 0; }
+.base-table-scroll { overflow: visible; }
+.base-table { width: 100% !important; table-layout: auto; }
+.base-table td { white-space: normal; }
+.base-table tr, .base-card { break-inside: avoid; }

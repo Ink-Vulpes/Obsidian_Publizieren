@@ -55,6 +55,10 @@ static TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<[^>]+>").unwrap());
 static YOUTUBE_IFRAME_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r#"(?s)<iframe src="https://www\.youtube-nocookie\.com/embed/([A-Za-z0-9_-]{11})"[^>]*>\s*</iframe>"#).unwrap()
 });
+/// Base data (non-executable JSON) must survive the script filter below.
+static BASE_DATA_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r#"(?s)<script type="application/json" class="base-data">(.*?)</script>"#).unwrap()
+});
 /// Active or page-level markup a note may contain; dropped before printing (the CSP blocks it too).
 static UNSAFE_MARKUP_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"(?is)<script\b.*?</script\s*>|<iframe\b.*?</iframe\s*>|<object\b.*?</object\s*>|<(?:embed|meta|base|link)\b[^>]*>").unwrap()
@@ -199,12 +203,8 @@ async fn render_page(
     let path = state.vault.read().await.root.join(&entry.path);
     let content = tokio::fs::read_to_string(&path).await?;
     let vault = state.vault.read().await;
-    let parsed = crate::parser::markdown::parse_markdown(
-        &content,
-        &vault,
-        user.is_admin || user.sees_all,
-        &entry.slug,
-    );
+    let visible = |n: &NoteEntry| note_visible(n, user, state);
+    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, &visible, &entry.slug);
     let title = if parsed.title.is_empty() { entry.title.clone() } else { parsed.title };
     let html = ANCHOR_LINK_RE.replace_all(&parsed.html, "").into_owned();
     Ok(Page {
@@ -478,6 +478,7 @@ async fn build_zip(state: &AppState, user: &CurrentUser, main: Page) -> anyhow::
 async fn print_document(page: &Page, body: &str) -> anyhow::Result<String> {
     let site_css = tokio::fs::read_to_string("static/css/style.css").await?;
     let excalidraw_js = tokio::fs::read_to_string("static/js/excalidraw-embed.js").await?;
+    let bases_js = tokio::fs::read_to_string("static/js/bases.js").await?;
     let nonce = uuid::Uuid::new_v4().simple().to_string();
     let csp = format!(
         "default-src 'none'; script-src 'nonce-{nonce}' 'strict-dynamic'; \
@@ -491,7 +492,12 @@ async fn print_document(page: &Page, body: &str) -> anyhow::Result<String> {
         body,
         r#"<a href="https://www.youtube.com/watch?v=$1">YouTube: https://www.youtube.com/watch?v=$1</a>"#,
     );
+    let body = BASE_DATA_RE.replace_all(&body, "<x-base-data>$1</x-base-data>");
     let body = UNSAFE_MARKUP_RE.replace_all(&body, "");
+    // Back to a JSON data block: browsers never execute type="application/json".
+    let body = body
+        .replace("<x-base-data>", r#"<script type="application/json" class="base-data">"#)
+        .replace("</x-base-data>", "</script>");
     let tags: String = page
         .tags
         .iter()
@@ -524,6 +530,7 @@ async fn print_document(page: &Page, body: &str) -> anyhow::Result<String> {
 </article>
 </main>
 <script nonce="{nonce}">{excalidraw_js}</script>
+<script nonce="{nonce}">{bases_js}</script>
 </body>
 </html>
 "#,
@@ -535,6 +542,7 @@ async fn print_document(page: &Page, body: &str) -> anyhow::Result<String> {
         tags_block = if tags.is_empty() { String::new() } else { format!(r#"<div class="note-tags">{tags}</div>"#) },
         body = body,
         excalidraw_js = excalidraw_js,
+        bases_js = bases_js,
     ))
 }
 

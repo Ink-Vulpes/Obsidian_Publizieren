@@ -288,7 +288,7 @@ export default class ObsidianPublisher extends Plugin {
 				this.setStatus(`${done}/${files.length}`);
 				try {
 					const data = await this.app.vault.readBinary(file);
-					await this.api.uploadFile(file.path, data);
+					await this.api.uploadFile(file.path, data, file.stat.mtime);
 				} catch (e) {
 					errors.push(`${file.path}: ${(e as Error).message}`);
 				}

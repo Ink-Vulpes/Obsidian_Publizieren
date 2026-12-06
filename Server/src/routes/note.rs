@@ -152,8 +152,8 @@ async fn render_markdown(
 ) -> Html<String> {
     let content = tokio::fs::read_to_string(&path).await.unwrap_or_default();
     let vault = state.vault.read().await;
-    let sees_all = current_user.is_admin || current_user.sees_all;
-    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, sees_all, &slug);
+    let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &current_user, &state);
+    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, &visible, &slug);
     drop(vault);
 
     let page_title = if parsed.title.is_empty() { fallback_title } else { parsed.title.clone() };
@@ -294,8 +294,8 @@ async fn render_base(
 ) -> Html<String> {
     let yaml = tokio::fs::read_to_string(&path).await.unwrap_or_default();
     let vault = state.vault.read().await;
-    let sees_all = current_user.is_admin || current_user.sees_all;
-    let bases_html = crate::parser::bases::render_base(&yaml, &vault, sees_all);
+    let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &current_user, &state);
+    let bases_html = crate::parser::bases::render_base(&yaml, &vault, &visible, &slug);
     drop(vault);
 
     let ext_meta = crate::external_meta::read(&state.config.server.vault_path);

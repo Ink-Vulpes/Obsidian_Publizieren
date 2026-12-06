@@ -1,25 +1,39 @@
 /* advanced-search.js — /search page: full text + tag + metadata filters via GraphQL `search_notes`.
    The current search is mirrored in the URL (?q=…&tag=…&meta=key=value&limit=…) so it can be shared. */
 (function () {
-  const form = document.getElementById('adv-search');
+  const form = document.getElementById('find-search');
   if (!form) return;
 
-  const textInput = document.getElementById('adv-text');
-  const tagBox = document.getElementById('adv-tags');
-  const tagInput = document.getElementById('adv-tag-input');
-  const metaRows = document.getElementById('adv-meta-rows');
-  const limitSelect = document.getElementById('adv-limit');
-  const statusEl = document.getElementById('adv-status');
-  const resultsEl = document.getElementById('adv-results');
+  const textInput = document.getElementById('find-text');
+  const tagBox = document.getElementById('find-tags');
+  const tagInput = document.getElementById('find-tag-input');
+  const metaRows = document.getElementById('find-meta-rows');
+  const limitSelect = document.getElementById('find-limit');
+  const statusEl = document.getElementById('find-status');
+  const resultsEl = document.getElementById('find-results');
 
-  const SEARCH_QUERY = `query($text:String,$tags:[String!],$metadata:[MetadataFilterInput!],$limit:Int){
-    search_notes(text:$text,tags:$tags,metadata:$metadata,limit:$limit){slug title tags excerpt frontmatter{key value}}}`;
-  const FACETS_QUERY = '{search_facets{tags{name count} metadata_keys{name count}}}';
+  const sortDirSelect = document.getElementById('find-sort-dir');
+
+  const SEARCH_QUERY = `query($text:String,$tags:[String!],$metadata:[MetadataFilterInput!],$limit:Int,$sort:SearchSortInput){
+    search_notes(text:$text,tags:$tags,metadata:$metadata,limit:$limit,sort:$sort){slug title tags excerpt created modified frontmatter{key value}}}`;
+  const FACETS_QUERY = '{search_facets{tags{name count} metadata_keys{name count kind}}}';
   const ICON_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+  // Direction choices per value type; the first one is the default.
+  const DIRECTIONS = {
+    text:    [['asc', 'A → Z'], ['desc', 'Z → A']],
+    date:    [['desc', 'Neu → alt'], ['asc', 'Alt → neu']],
+    number:  [['asc', 'Aufsteigend (1 → 9)'], ['desc', 'Absteigend (9 → 1)']],
+    boolean: [['desc', 'Ja zuerst'], ['asc', 'Nein zuerst']],
+  };
+  const KIND_LABELS = { date: 'Datum', number: 'Zahl', boolean: 'Ja/Nein', text: 'Text' };
 
   let tags = [];
   let requestId = 0;
   let debounceTimer = null;
+  let sortBy = 'name';      // name | created | modified | field:<key>
+  let sortDir = null;       // asc | desc; null = default for the type
+  let fieldKinds = {};      // metadata key → date | number | boolean | text
 
   // ── Helpers ────────────────────────────────────────────────────────────────
   function esc(s) {
@@ -70,10 +84,10 @@
   }
 
   function renderTags() {
-    tagBox.querySelectorAll('.adv-chip').forEach(function (c) { c.remove(); });
+    tagBox.querySelectorAll('.find-chip').forEach(function (c) { c.remove(); });
     tags.forEach(function (tag) {
       const chip = document.createElement('span');
-      chip.className = 'adv-chip';
+      chip.className = 'find-chip';
       chip.innerHTML = '#' + esc(tag) + '<button type="button" aria-label="Tag ' + esc(tag) + ' entfernen">' + ICON_X + '</button>';
       chip.querySelector('button').addEventListener('click', function () { removeTag(tag); });
       tagBox.insertBefore(chip, tagInput);
@@ -95,7 +109,7 @@
   });
   // Picking an entry from the suggestion list fires `input` with the full value.
   tagInput.addEventListener('input', function (e) {
-    const opts = document.getElementById('adv-tag-list').options;
+    const opts = document.getElementById('find-tag-list').options;
     if (e.inputType === 'insertReplacementText' || Array.prototype.some.call(opts, function (o) { return o.value === tagInput.value; })) {
       addTag(tagInput.value);
       tagInput.value = '';
@@ -106,14 +120,14 @@
   // ── Metadata conditions ────────────────────────────────────────────────────
   function addMetaRow(key, value, focus) {
     const row = document.createElement('div');
-    row.className = 'adv-meta-row';
+    row.className = 'find-meta-row';
     row.innerHTML =
-      '<input type="text" class="adv-meta-key" list="adv-key-list" placeholder="Feld, z. B. kategorien" aria-label="Metadaten-Feld">' +
-      '<input type="text" class="adv-meta-value" placeholder="enthält … (leer = Feld vorhanden)" aria-label="Wert enthält">' +
-      '<button type="button" class="adv-meta-remove" aria-label="Bedingung entfernen" title="Bedingung entfernen">' + ICON_X + '</button>';
-    row.querySelector('.adv-meta-key').value = key || '';
-    row.querySelector('.adv-meta-value').value = value || '';
-    row.querySelector('.adv-meta-remove').addEventListener('click', function () {
+      '<input type="text" class="find-meta-key" list="find-key-list" placeholder="Feld, z. B. kategorien" aria-label="Metadaten-Feld">' +
+      '<input type="text" class="find-meta-value" placeholder="enthält … (leer = Feld vorhanden)" aria-label="Wert enthält">' +
+      '<button type="button" class="find-meta-remove" aria-label="Bedingung entfernen" title="Bedingung entfernen">' + ICON_X + '</button>';
+    row.querySelector('.find-meta-key').value = key || '';
+    row.querySelector('.find-meta-value').value = value || '';
+    row.querySelector('.find-meta-remove').addEventListener('click', function () {
       row.remove();
       markActiveFacets();
       runSearch();
@@ -122,20 +136,239 @@
       input.addEventListener('input', scheduleSearch);
     });
     metaRows.appendChild(row);
-    if (focus) row.querySelector(key ? '.adv-meta-value' : '.adv-meta-key').focus();
+    if (focus) row.querySelector(key ? '.find-meta-value' : '.find-meta-key').focus();
     markActiveFacets();
   }
 
   function metaFilters() {
-    return Array.prototype.map.call(metaRows.querySelectorAll('.adv-meta-row'), function (row) {
+    return Array.prototype.map.call(metaRows.querySelectorAll('.find-meta-row'), function (row) {
       return {
-        key: row.querySelector('.adv-meta-key').value.trim(),
-        value: row.querySelector('.adv-meta-value').value.trim(),
+        key: row.querySelector('.find-meta-key').value.trim(),
+        value: row.querySelector('.find-meta-value').value.trim(),
       };
     }).filter(function (f) { return f.key; });
   }
 
-  document.getElementById('adv-add-meta').addEventListener('click', function () { addMetaRow('', '', true); });
+  document.getElementById('find-add-meta').addEventListener('click', function () { addMetaRow('', '', true); });
+
+  // ── Sorting ────────────────────────────────────────────────────────────────
+  function sortKind() {
+    if (sortBy === 'created' || sortBy === 'modified') return 'date';
+    if (sortBy.indexOf('field:') === 0) return fieldKinds[sortBy.slice(6)] || 'text';
+    return 'text';
+  }
+
+  function effectiveDir() {
+    const options = DIRECTIONS[sortKind()];
+    return options.some(function (o) { return o[0] === sortDir; }) ? sortDir : options[0][0];
+  }
+
+  // ── Searchable dropdown ────────────────────────────────────────────────────
+  /** Dropdown with a filter field. Options: {value, label, group, badge?}. */
+  function createCombo(root, onSelect) {
+    const button = root.querySelector('.find-combo-button');
+    const valueEl = root.querySelector('.find-combo-value');
+    const popup = root.querySelector('.find-combo-popup');
+    const search = root.querySelector('.find-combo-search');
+    const list = root.querySelector('.find-combo-list');
+    let options = [];
+    let value = null;
+    let visible = [];
+    let active = -1;
+
+    // "a" also finds "ä", "Erstellungs" finds "erstellt am" etc.
+    function fold(s) { return String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ß/g, 'ss'); }
+
+    function isOpen() { return !popup.hidden; }
+
+    function open(initialText) {
+      popup.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      search.value = initialText || '';
+      filter();
+      search.focus();
+    }
+
+    function close(focusButton) {
+      if (!isOpen()) return;
+      popup.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      search.removeAttribute('aria-activedescendant');
+      if (focusButton) button.focus();
+    }
+
+    function filter() {
+      const q = fold(search.value.trim());
+      visible = options.filter(function (o) {
+        return !q || fold(o.label).indexOf(q) !== -1 || fold(o.badge || '').indexOf(q) !== -1;
+      });
+      active = q ? (visible.length ? 0 : -1) : visible.findIndex(function (o) { return o.value === value; });
+      if (active === -1 && visible.length) active = 0;
+      render();
+    }
+
+    function render() {
+      const q = search.value.trim();
+      list.innerHTML = '';
+      if (!visible.length) {
+        list.innerHTML = '<li class="find-combo-empty" role="presentation">Keine passende Sortierung</li>';
+        search.removeAttribute('aria-activedescendant');
+        return;
+      }
+      let group = null;
+      visible.forEach(function (o, i) {
+        if (o.group !== group) {
+          group = o.group;
+          const header = document.createElement('li');
+          header.className = 'find-combo-group';
+          header.setAttribute('role', 'presentation');
+          header.textContent = group;
+          list.appendChild(header);
+        }
+        const li = document.createElement('li');
+        li.id = list.id + '-' + i;
+        li.className = 'find-combo-option';
+        li.setAttribute('role', 'option');
+        li.setAttribute('aria-selected', String(o.value === value));
+        li.innerHTML = '<span class="find-combo-name">' + highlight(o.label, q ? [q] : []) + '</span>' +
+          (o.badge ? '<span class="find-combo-kind">' + esc(o.badge) + '</span>' : '');
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); }); // keep focus in the search field
+        li.addEventListener('mousemove', function () { if (active !== i) setActive(i); });
+        li.addEventListener('click', function () { choose(o); });
+        list.appendChild(li);
+      });
+      setActive(active);
+    }
+
+    function setActive(i) {
+      active = i;
+      list.querySelectorAll('.find-combo-option').forEach(function (li, j) {
+        li.classList.toggle('is-active', j === i);
+      });
+      const el = document.getElementById(list.id + '-' + i);
+      if (el) {
+        search.setAttribute('aria-activedescendant', el.id);
+        el.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function choose(o) {
+      value = o.value;
+      valueEl.textContent = o.label;
+      close(true);
+      onSelect(o.value);
+    }
+
+    button.addEventListener('click', function () { isOpen() ? close(false) : open(''); });
+    button.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        open('');
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+        e.preventDefault(); // start typing on the closed dropdown → search right away
+        open(e.key);
+      }
+    });
+    search.addEventListener('input', filter);
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' && visible.length) {
+        e.preventDefault();
+        setActive(Math.min(active + 1, visible.length - 1));
+      } else if (e.key === 'ArrowUp' && visible.length) {
+        e.preventDefault();
+        setActive(Math.max(active - 1, 0));
+      } else if (e.key === 'Home' && visible.length) {
+        e.preventDefault();
+        setActive(0);
+      } else if (e.key === 'End' && visible.length) {
+        e.preventDefault();
+        setActive(visible.length - 1);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (visible[active]) choose(visible[active]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation(); // don't also close the quick search overlay
+        close(true);
+      } else if (e.key === 'Tab') {
+        close(false);
+      }
+    });
+    document.addEventListener('mousedown', function (e) {
+      if (isOpen() && !root.contains(e.target)) close(false);
+    });
+
+    return {
+      setOptions: function (opts) {
+        options = opts;
+        if (isOpen()) filter();
+      },
+      setValue: function (v) {
+        value = v;
+        const o = options.find(function (x) { return x.value === v; });
+        valueEl.textContent = o ? o.label : v;
+      },
+    };
+  }
+
+  const BASE_SORT_OPTIONS = [
+    { value: 'name', label: 'Name', group: 'Allgemein' },
+    { value: 'created', label: 'Erstellungsdatum', group: 'Allgemein', badge: 'Datum' },
+    { value: 'modified', label: 'Letzte Bearbeitung', group: 'Allgemein', badge: 'Datum' },
+  ];
+  let sortFieldOptions = [];
+
+  const sortCombo = createCombo(document.getElementById('find-sort-by'), function (value) {
+    sortBy = value;
+    sortDir = null;
+    renderSort();
+    runSearch();
+  });
+
+  /** Keeps the dropdown and the direction select in line with `sortBy` / `sortDir`. */
+  function renderSort() {
+    let fieldOptions = sortFieldOptions;
+    if (sortBy.indexOf('field:') === 0 && !fieldOptions.some(function (o) { return o.value === sortBy; })) {
+      // From the URL, before the facets have arrived (or a field no visible note has).
+      fieldOptions = fieldOptions.concat([{ value: sortBy, label: sortBy.slice(6), group: 'Metadaten-Felder' }]);
+    }
+    sortCombo.setOptions(BASE_SORT_OPTIONS.concat(fieldOptions));
+    sortCombo.setValue(sortBy);
+    sortDirSelect.innerHTML = DIRECTIONS[sortKind()].map(function (o) {
+      return '<option value="' + o[0] + '">' + o[1] + '</option>';
+    }).join('');
+    sortDirSelect.value = effectiveDir();
+  }
+
+  function sortVariable() {
+    const field = sortBy.indexOf('field:') === 0 ? sortBy.slice(6) : null;
+    return {
+      by: field ? 'FIELD' : sortBy.toUpperCase(),
+      field: field,
+      descending: effectiveDir() === 'desc',
+    };
+  }
+
+  function fillSortFields(keys) {
+    sortFieldOptions = keys
+      .filter(function (k) { return k.name.toLowerCase() !== 'tags'; })
+      .sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); })
+      .map(function (k) {
+        return { value: 'field:' + k.name, label: k.name, group: 'Metadaten-Felder', badge: KIND_LABELS[k.kind] || 'Text' };
+      });
+    renderSort();
+  }
+
+  sortDirSelect.addEventListener('change', function () {
+    sortDir = sortDirSelect.value;
+    runSearch();
+  });
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
 
   // ── Facets (suggestions + sidebar) ─────────────────────────────────────────
   function renderFacetList(containerId, items, onPick, kind) {
@@ -171,12 +404,18 @@
     try {
       const data = await graphqlRequest(FACETS_QUERY);
       const f = data.search_facets;
-      document.getElementById('adv-tag-list').innerHTML = f.tags.map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('');
-      document.getElementById('adv-key-list').innerHTML = f.metadata_keys.map(function (k) { return '<option value="' + esc(k.name) + '">'; }).join('');
+      document.getElementById('find-tag-list').innerHTML = f.tags.map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('');
+      document.getElementById('find-key-list').innerHTML = f.metadata_keys.map(function (k) { return '<option value="' + esc(k.name) + '">'; }).join('');
+      fieldKinds = {};
+      f.metadata_keys.forEach(function (k) { fieldKinds[k.name] = k.kind; });
+      const dirBefore = effectiveDir();
+      fillSortFields(f.metadata_keys);
+      // A field's real type may change the direction choices (e.g. a date field from the URL).
+      if (effectiveDir() !== dirBefore && sortBy.indexOf('field:') === 0) runSearch();
       renderFacetList('facet-tags', f.tags, function (name) { addTag(name); }, 'tag');
       renderFacetList('facet-keys', f.metadata_keys, function (name) {
-        const existing = Array.prototype.find.call(metaRows.querySelectorAll('.adv-meta-key'), function (i) { return i.value.toLowerCase() === name.toLowerCase(); });
-        if (existing) { existing.closest('.adv-meta-row').querySelector('.adv-meta-value').focus(); return; }
+        const existing = Array.prototype.find.call(metaRows.querySelectorAll('.find-meta-key'), function (i) { return i.value.toLowerCase() === name.toLowerCase(); });
+        if (existing) { existing.closest('.find-meta-row').querySelector('.find-meta-value').focus(); return; }
         addMetaRow(name, '', true);
         runSearch();
       }, 'key');
@@ -200,6 +439,10 @@
     });
     const limit = p.get('limit');
     if (limit && limitSelect.querySelector('option[value="' + limit + '"]')) limitSelect.value = limit;
+    const sort = p.get('sort');
+    sortBy = sort && (/^(name|created|modified)$/.test(sort) || sort.indexOf('field:') === 0) ? sort : 'name';
+    sortDir = /^(asc|desc)$/.test(p.get('dir') || '') ? p.get('dir') : null;
+    renderSort();
   }
 
   function writeUrl(text, metas) {
@@ -208,6 +451,8 @@
     tags.forEach(function (t) { p.append('tag', t); });
     metas.forEach(function (m) { p.append('meta', m.value ? m.key + '=' + m.value : m.key); });
     if (limitSelect.value !== '50') p.set('limit', limitSelect.value);
+    if (sortBy !== 'name') p.set('sort', sortBy);
+    if (effectiveDir() !== DIRECTIONS[sortKind()][0][0]) p.set('dir', effectiveDir());
     const qs = p.toString();
     history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
   }
@@ -245,6 +490,7 @@
         tags: tags.length ? tags : null,
         metadata: metas.length ? metas.map(function (m) { return { key: m.key, value: m.value || null }; }) : null,
         limit: limit,
+        sort: sortVariable(),
       });
       if (id !== requestId) return; // a newer search is already running
       renderResults(data.search_notes, searchTerms(text), metas, limit);
@@ -265,9 +511,15 @@
       ? 'Die ersten ' + results.length + ' Treffer – für mehr das Limit erhöhen.'
       : results.length + ' Treffer');
 
+    // Show filtered fields and the field used for sorting.
     const filteredKeys = metas.map(function (m) { return m.key.toLowerCase(); });
+    if (sortBy.indexOf('field:') === 0) filteredKeys.push(sortBy.slice(6).toLowerCase());
     resultsEl.innerHTML = results.map(function (r) {
       const folder = r.slug.indexOf('/') === -1 ? '' : r.slug.slice(0, r.slug.lastIndexOf('/'));
+      const dates = [
+        r.created ? 'Erstellt ' + formatDate(r.created) : '',
+        r.modified ? 'Bearbeitet ' + formatDate(r.modified) : '',
+      ].filter(Boolean).join(' · ');
       const meta = r.frontmatter
         .filter(function (f) { return filteredKeys.indexOf(f.key.toLowerCase()) !== -1; })
         .map(function (f) { return '<span><b>' + esc(f.key) + '</b>' + highlight(f.value, metas.filter(function (m) { return m.key.toLowerCase() === f.key.toLowerCase() && m.value; }).map(function (m) { return m.value; })) + '</span>'; })
@@ -275,12 +527,12 @@
       const tagButtons = r.tags.map(function (t) {
         return '<button type="button" class="tag" data-tag="' + esc(t) + '" title="Als Filter hinzufügen">#' + esc(t) + '</button>';
       }).join('');
-      return '<li class="adv-result">' +
-        '<a class="adv-result-title" href="' + esc(noteHref(r.slug)) + '">' + highlight(r.title, terms) + '</a>' +
-        (folder ? '<span class="adv-result-path">' + esc(folder) + '</span>' : '') +
-        (r.excerpt ? '<p class="adv-result-excerpt">' + highlight(r.excerpt, terms) + '</p>' : '') +
-        (meta ? '<div class="adv-result-meta">' + meta + '</div>' : '') +
-        (tagButtons ? '<div class="adv-result-tags">' + tagButtons + '</div>' : '') +
+      return '<li class="find-result">' +
+        '<a class="find-result-title" href="' + esc(noteHref(r.slug)) + '">' + highlight(r.title, terms) + '</a>' +
+        ((folder || dates) ? '<span class="find-result-path">' + esc([folder, dates].filter(Boolean).join(' · ')) + '</span>' : '') +
+        (r.excerpt ? '<p class="find-result-excerpt">' + highlight(r.excerpt, terms) + '</p>' : '') +
+        (meta ? '<div class="find-result-meta">' + meta + '</div>' : '') +
+        (tagButtons ? '<div class="find-result-tags">' + tagButtons + '</div>' : '') +
         '</li>';
     }).join('');
   }
@@ -294,12 +546,15 @@
   form.addEventListener('submit', function (e) { e.preventDefault(); runSearch(); });
   textInput.addEventListener('input', scheduleSearch);
   limitSelect.addEventListener('change', runSearch);
-  document.getElementById('adv-reset').addEventListener('click', function () {
+  document.getElementById('find-reset').addEventListener('click', function () {
     textInput.value = '';
     tags = [];
     renderTags();
     metaRows.innerHTML = '';
     limitSelect.value = '50';
+    sortBy = 'name';
+    sortDir = null;
+    renderSort();
     runSearch();
     textInput.focus();
   });

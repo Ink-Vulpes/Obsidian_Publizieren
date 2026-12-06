@@ -186,6 +186,33 @@ pub struct NoteSearchResultGql {
     pub tags: Vec<String>,
     pub frontmatter: Vec<FrontmatterEntryGql>,
     pub excerpt: Option<String>,
+    /// Erstellungsdatum (RFC 3339): Frontmatter (`created`, `erstellt am`, …), sonst Datei.
+    pub created: Option<String>,
+    /// Letzte Bearbeitung (RFC 3339): Frontmatter (`modified`, `geändert`, …), sonst Datei.
+    pub modified: Option<String>,
+}
+
+#[derive(Enum, Copy, Clone, Eq, PartialEq)]
+pub enum SearchSortBy {
+    /// Titel
+    Name,
+    /// Erstellungsdatum
+    Created,
+    /// Letzte Bearbeitung
+    Modified,
+    /// Frontmatter-Feld aus `field`; die Ordnung folgt dem Feldtyp (Datum, Zahl, Ja/Nein, Text)
+    Field,
+}
+
+#[derive(InputObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct SearchSortInput {
+    pub by: SearchSortBy,
+    /// Name des Frontmatter-Felds bei `by: FIELD`
+    pub field: Option<String>,
+    /// Absteigend (neu → alt, Z → A, 9 → 1, Ja zuerst). Notizen ohne Wert stehen immer am Ende.
+    #[graphql(default)]
+    pub descending: bool,
 }
 
 #[derive(InputObject)]
@@ -204,6 +231,8 @@ pub struct FacetGql {
     pub name: String,
     /// Anzahl sichtbarer Notizen mit diesem Wert
     pub count: i32,
+    /// Bei Metadaten-Feldern: date, number, boolean oder text
+    pub kind: Option<String>,
 }
 
 #[derive(SimpleObject)]
