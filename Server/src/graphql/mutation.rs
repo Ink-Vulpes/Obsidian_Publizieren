@@ -323,6 +323,36 @@ impl MutationRoot {
         Ok(true)
     }
 
+    /// Erstellt ein API-Token (1 Jahr gültig, widerrufbar). Benötigt das MCP-Recht.
+    async fn create_api_token(&self, ctx: &Context<'_>, name: String) -> Result<ApiTokenCreatedGql> {
+        let user = super::require_token_manager(ctx)?;
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err(async_graphql::Error::new("Token-Name darf nicht leer sein"));
+        }
+        let state = ctx.data::<AppState>()?;
+        let issued = crate::auth::issue_api_token(state, &user, &name).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        Ok(ApiTokenCreatedGql {
+            id: issued.id,
+            name,
+            token: issued.token,
+            expires_at: issued.expires_at.to_rfc3339(),
+        })
+    }
+
+    /// Widerruft ein eigenes API-Token; es ist ab der nächsten Anfrage ungültig.
+    async fn revoke_api_token(&self, ctx: &Context<'_>, id: u32) -> Result<bool> {
+        let user = super::require_token_manager(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let deleted = crate::db::delete_mcp_token(&state.db, id, user.id).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        if !deleted {
+            return Err(async_graphql::Error::new("Token nicht gefunden"));
+        }
+        Ok(true)
+    }
+
     async fn set_note_meta(
         &self,
         ctx: &Context<'_>,

@@ -30,6 +30,9 @@ pub struct Claims {
     pub can_propose: bool,
     #[serde(default)]
     pub can_use_mcp: bool,
+    /// Long-lived API/MCP token: valid only while its hash is stored in `mcp_tokens`.
+    #[serde(default)]
+    pub api: bool,
     pub exp: usize,
     pub iat: usize,
 }
@@ -141,6 +144,7 @@ pub fn create_jwt(
         sees_all,
         can_propose,
         can_use_mcp,
+        api: false,
         exp,
         iat: now,
     };
@@ -152,18 +156,73 @@ pub fn create_jwt(
     )?)
 }
 
-pub fn verify_jwt(token: &str, secret: &str) -> Option<CurrentUser> {
+fn decode_claims(token: &str, secret: &str) -> Option<Claims> {
     let mut validation = Validation::new(Algorithm::HS256);
     validation.validate_exp = true;
+    decode::<Claims>(token, &DecodingKey::from_secret(secret.as_bytes()), &validation)
+        .ok()
+        .map(|data| data.claims)
+}
 
-    let data = decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(secret.as_bytes()),
-        &validation,
-    )
-    .ok()?;
+pub fn verify_jwt(token: &str, secret: &str) -> Option<CurrentUser> {
+    decode_claims(token, secret).map(CurrentUser::from)
+}
 
-    Some(CurrentUser::from(data.claims))
+// ── API tokens (MCP and API clients) ──────────────────────────────────────────
+
+pub const API_TOKEN_HOURS: i64 = 24 * 365;
+
+pub struct IssuedApiToken {
+    pub id: u32,
+    pub token: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Issues a revocable API token. Rights are read from the DB on every request,
+/// so the token only carries the identity.
+pub async fn issue_api_token(
+    state: &crate::AppState,
+    user: &CurrentUser,
+    name: &str,
+) -> anyhow::Result<IssuedApiToken> {
+    let now = chrono::Utc::now();
+    let expires_at = now + chrono::Duration::hours(API_TOKEN_HOURS);
+    let claims = Claims {
+        sub: user.id,
+        username: user.username.clone(),
+        is_admin: user.is_admin,
+        can_upload: false,
+        can_manage_users: false,
+        can_manage_lists: false,
+        folder_restriction: false,
+        allowed_folders: vec![],
+        groups: vec![],
+        sees_published: false,
+        sees_all: false,
+        can_propose: false,
+        can_use_mcp: false,
+        api: true,
+        exp: expires_at.timestamp() as usize,
+        iat: now.timestamp() as usize,
+    };
+    let token = encode(
+        &Header::new(Algorithm::HS256),
+        &claims,
+        &EncodingKey::from_secret(state.config.auth.session_secret.as_bytes()),
+    )?;
+    let id = crate::db::create_mcp_token(&state.db, user.id, name, &token_hash(&token)).await?;
+    Ok(IssuedApiToken { id, token, expires_at })
+}
+
+fn token_hash(token: &str) -> String {
+    use sha2::Digest;
+    hex::encode(sha2::Sha256::digest(token.as_bytes()))
+}
+
+/// Tokens issued before the `api` claim existed are recognised by their
+/// lifetime, which no login session reaches.
+fn is_api_token(claims: &Claims, session_hours: i64) -> bool {
+    claims.api || claims.exp.saturating_sub(claims.iat) > session_hours.max(0) as usize * 3600
 }
 
 // ── Live permission refresh ───────────────────────────────────────────────────
@@ -204,19 +263,33 @@ async fn load_current_user(db: &sqlx::MySqlPool, user_id: u32) -> anyhow::Result
 
 // ── Axum middleware ───────────────────────────────────────────────────────────
 
-fn extract_user(jar: &CookieJar, req: &Request, secret: &str) -> Option<CurrentUser> {
-    // Try session cookie first
-    if let Some(token) = jar.get(SESSION_COOKIE).map(|c| c.value().to_string()) {
-        if let Some(user) = verify_jwt(&token, secret) {
-            return Some(user);
-        }
-    }
-    // Try Bearer token
-    req.headers()
+/// Session cookie first, then `Authorization: Bearer`; the first valid token wins.
+fn request_token(jar: &CookieJar, req: &Request, secret: &str) -> Option<(String, Claims)> {
+    let cookie = jar.get(SESSION_COOKIE).map(|c| c.value().to_string());
+    let bearer = req
+        .headers()
         .get("Authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "))
-        .and_then(|t| verify_jwt(t, secret))
+        .map(str::to_string);
+    [cookie, bearer]
+        .into_iter()
+        .flatten()
+        .find_map(|t| decode_claims(&t, secret).map(|c| (t, c)))
+}
+
+/// `None` for revoked API tokens and deleted users.
+async fn authenticate(
+    state: &crate::AppState,
+    token: &str,
+    claims: &Claims,
+) -> anyhow::Result<Option<CurrentUser>> {
+    if is_api_token(claims, state.config.auth.session_duration_hours)
+        && !crate::db::mcp_token_exists(&state.db, claims.sub, &token_hash(token)).await?
+    {
+        return Ok(None);
+    }
+    load_current_user(&state.db, claims.sub).await
 }
 
 pub async fn auth_layer(
@@ -228,20 +301,18 @@ pub async fn auth_layer(
     let path = req.uri().path().to_string();
     let secret = &state.config.auth.session_secret;
 
-    let mut user = extract_user(&jar, &req, secret);
-
-    // Static assets need no rights; skip the DB round-trip for them.
-    if !path.starts_with("/static/") {
-        if let Some(token_user) = user.take() {
-            match load_current_user(&state.db, token_user.id).await {
-                Ok(fresh) => user = fresh,
-                Err(e) => {
-                    tracing::error!("load_current_user({}): {}", token_user.id, e);
-                    return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
-                }
+    let user = match request_token(&jar, &req, secret) {
+        None => None,
+        // Static assets need no rights; skip the DB round-trips for them.
+        Some((_, claims)) if path.starts_with("/static/") => Some(CurrentUser::from(claims)),
+        Some((token, claims)) => match authenticate(&state, &token, &claims).await {
+            Ok(user) => user,
+            Err(e) => {
+                tracing::error!("authenticate({}): {}", claims.sub, e);
+                return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
             }
-        }
-    }
+        },
+    };
 
     // GraphQL endpoint: always pass through, inject Option<CurrentUser> for optional auth
     if path == "/graphql" {

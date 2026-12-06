@@ -480,6 +480,16 @@ pub async fn list_mcp_tokens(pool: &MySqlPool, user_id: u32) -> anyhow::Result<V
     Ok(rows)
 }
 
+pub async fn mcp_token_exists(pool: &MySqlPool, user_id: u32, token_hash: &str) -> anyhow::Result<bool> {
+    let row: Option<(u32,)> =
+        sqlx::query_as("SELECT id FROM mcp_tokens WHERE user_id = ? AND token_hash = ? LIMIT 1")
+            .bind(user_id)
+            .bind(token_hash)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.is_some())
+}
+
 pub async fn delete_mcp_token(pool: &MySqlPool, id: u32, user_id: u32) -> anyhow::Result<bool> {
     let res = sqlx::query("DELETE FROM mcp_tokens WHERE id = ? AND user_id = ?")
         .bind(id)
