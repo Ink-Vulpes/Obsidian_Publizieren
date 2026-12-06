@@ -46,6 +46,19 @@ pub async fn index(
     Html(html).into_response()
 }
 
+/// Advanced search; the page queries `search_notes` / `search_facets` via GraphQL.
+pub async fn search_page(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Response {
+    let mut ctx = tera::Context::new();
+    ctx.insert("site_title", &state.config.server.site_title);
+    ctx.insert("page_title", "Erweiterte Suche");
+    ctx.insert("current_user", &current_user);
+    Html(state.tera.render("search.html", &ctx).unwrap_or_else(|e| format!("<pre>Template error: {e}</pre>")))
+        .into_response()
+}
+
 pub async fn render_note(
     Path(path): Path<String>,
     State(state): State<AppState>,

@@ -115,12 +115,7 @@ async function saveMetaGroups(slug) {
   const raw = input ? input.value : '';
   const groups = raw.split(',').map(s => s.trim().toLowerCase()).filter(s => s.length > 0);
   try {
-    const resp = await fetch('/api/admin/note-meta/' + slug, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ groups })
-    });
-    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    await saveNoteGroups(slug, groups);
     if (status) { status.style.color = 'var(--color-green,#4caf50)'; status.textContent = '✓ Gespeichert'; }
     setTimeout(() => { location.reload(); }, 800);
   } catch(e) {

@@ -67,9 +67,14 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   // Search on input
+  const advancedLink = document.getElementById('search-advanced-link');
   input.addEventListener('input', () => {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => runSearch(input.value.trim()), 180);
+    if (advancedLink) {
+      const q = input.value.trim();
+      advancedLink.href = q ? '/search?q=' + encodeURIComponent(q) : '/search';
+    }
   });
 
   async function runSearch(q) {

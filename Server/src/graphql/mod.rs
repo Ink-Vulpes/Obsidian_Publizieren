@@ -11,6 +11,24 @@ use query::QueryRoot;
 
 pub type AppSchema = Schema<QueryRoot, MutationRoot, async_graphql::EmptySubscription>;
 
+/// API tokens are managed with the MCP right, as on the MCP setup page.
+pub(crate) fn require_token_manager(
+    ctx: &async_graphql::Context<'_>,
+) -> async_graphql::Result<crate::auth::CurrentUser> {
+    let user = ctx
+        .data::<crate::auth::CurrentUser>()
+        .cloned()
+        .map_err(|_| async_graphql::Error::new("Nicht authentifiziert"))?;
+    if !user.can_use_mcp && !user.is_admin {
+        return Err(async_graphql::Error::new("Keine Berechtigung für API-Tokens"));
+    }
+    Ok(user)
+}
+
+pub(crate) fn api_token_expiry(created_at: chrono::DateTime<chrono::Utc>) -> String {
+    (created_at + chrono::Duration::hours(crate::auth::API_TOKEN_HOURS)).to_rfc3339()
+}
+
 pub fn build_schema(state: crate::AppState) -> AppSchema {
     Schema::build(QueryRoot, MutationRoot, async_graphql::EmptySubscription)
         .data(state)

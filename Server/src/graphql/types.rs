@@ -197,3 +197,89 @@ pub struct MetadataFilterInput {
     /// Enthält der Wert den Suchstring (case-insensitiv), gilt die Bedingung als erfüllt.
     pub value: Option<String>,
 }
+
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct FacetGql {
+    pub name: String,
+    /// Anzahl sichtbarer Notizen mit diesem Wert
+    pub count: i32,
+}
+
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct SearchFacetsGql {
+    /// Tags, häufigste zuerst
+    pub tags: Vec<FacetGql>,
+    /// Frontmatter-Felder, häufigste zuerst
+    pub metadata_keys: Vec<FacetGql>,
+}
+
+/// Verweis auf eine Notiz (für Links und Backlinks).
+#[derive(SimpleObject, Clone)]
+#[graphql(rename_fields = "snake_case")]
+pub struct NoteRefGql {
+    pub slug: String,
+    pub title: String,
+    pub kind: String,
+}
+
+impl From<&crate::vault::NoteEntry> for NoteRefGql {
+    fn from(n: &crate::vault::NoteEntry) -> Self {
+        Self { slug: n.slug.clone(), title: n.title.clone(), kind: n.kind.as_str().to_string() }
+    }
+}
+
+/// Eine Notiz mit Inhalt, Metadaten und Verknüpfungen.
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct NoteGql {
+    pub slug: String,
+    pub title: String,
+    /// markdown, canvas, excalidraw oder base
+    pub kind: String,
+    /// Pfad der Datei im Vault
+    pub path: String,
+    pub tags: Vec<String>,
+    /// Frontmatter in der Reihenfolge der Datei
+    pub frontmatter: Vec<FrontmatterEntryGql>,
+    /// Quelltext der Datei; nur mit Download- oder MCP-Recht, sonst `null`.
+    pub content: Option<String>,
+    /// Gerendertes HTML wie auf der Webseite (nur Markdown-Notizen).
+    pub html: Option<String>,
+    /// Notizen, auf die diese Notiz verlinkt (nur sichtbare).
+    pub links: Vec<NoteRefGql>,
+    /// Notizen, die auf diese Notiz verlinken (nur sichtbare).
+    pub backlinks: Vec<NoteRefGql>,
+}
+
+/// Knoten im Dateibaum: Ordner (mit `children`) oder Notiz (mit `slug` und `kind`).
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct FileTreeNodeGql {
+    pub name: String,
+    pub is_folder: bool,
+    pub slug: Option<String>,
+    pub kind: Option<String>,
+    pub children: Vec<FileTreeNodeGql>,
+}
+
+/// Ein API-Token (z. B. für MCP). Der Token-Wert selbst wird nur beim Erstellen angezeigt.
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct ApiTokenGql {
+    pub id: u32,
+    pub name: String,
+    pub created_at: String,
+    pub expires_at: String,
+}
+
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct ApiTokenCreatedGql {
+    pub id: u32,
+    pub name: String,
+    /// Nur jetzt sichtbar – sicher aufbewahren.
+    pub token: String,
+    pub expires_at: String,
+}

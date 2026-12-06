@@ -5,7 +5,6 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::{auth::CurrentUser, routes::api::note_visible, AppState};
 
@@ -57,57 +56,19 @@ pub async fn generate_mcp_token(
         ).into_response();
     }
 
-    let perms = match crate::db::get_user_permissions(&state.db, current_user.id).await {
-        Ok(p) => p,
-        Err(_) => return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({"error": "Datenbankfehler"})),
-        ).into_response(),
-    };
-    let folders = crate::db::get_allowed_folders(&state.db, current_user.id).await.unwrap_or_default();
-    let groups = crate::db::get_user_group_names(&state.db, current_user.id).await.unwrap_or_default();
-
-    let token = match crate::auth::create_jwt(
-        current_user.id,
-        &current_user.username,
-        current_user.is_admin,
-        perms.can_upload,
-        perms.can_manage_users,
-        perms.can_manage_lists,
-        perms.folder_restriction,
-        folders,
-        groups,
-        perms.sees_published,
-        perms.sees_all,
-        perms.can_propose,
-        perms.can_use_mcp,
-        8760, // 1 year
-        &state.config.auth.session_secret,
-    ) {
-        Ok(t) => t,
+    match crate::auth::issue_api_token(&state, &current_user, &name).await {
+        Ok(issued) => Json(serde_json::json!({
+            "token": issued.token,
+            "expires_at": issued.expires_at.to_rfc3339(),
+        })).into_response(),
         Err(e) => {
             tracing::error!("generate_mcp_token: {}", e);
-            return (
+            (
                 StatusCode::INTERNAL_SERVER_ERROR,
-                Json(serde_json::json!({"error": "Token-Fehler"})),
-            ).into_response();
+                Json(serde_json::json!({"error": "Token konnte nicht erstellt werden"})),
+            ).into_response()
         }
-    };
-
-    let hash = hex::encode(Sha256::digest(token.as_bytes()));
-    if let Err(e) = crate::db::create_mcp_token(&state.db, current_user.id, &name, &hash).await {
-        tracing::error!("create_mcp_token DB: {}", e);
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({"error": "Datenbankfehler beim Speichern des Tokens"})),
-        ).into_response();
     }
-
-    let expires_at = chrono::Utc::now() + chrono::Duration::hours(8760);
-    Json(serde_json::json!({
-        "token": token,
-        "expires_at": expires_at.to_rfc3339(),
-    })).into_response()
 }
 
 pub async fn list_mcp_tokens(

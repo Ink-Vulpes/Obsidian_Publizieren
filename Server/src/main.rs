@@ -143,6 +143,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/", get(routes::note::index))
         .route("/note/*path", get(routes::note::render_note))
         .route("/export/:format/*slug", get(routes::export::export_note))
+        .route("/search", get(routes::note::search_page))
         .route("/api/graph", get(routes::api::graph_data))
         .route("/api/search", get(routes::api::search))
         .route("/api/files", get(routes::api::file_list))
@@ -203,6 +204,7 @@ fn build_templates() -> anyhow::Result<tera::Tera> {
         ("admin_settings.html", include_str!("../templates/admin_settings.html")),
         ("propose.html",        include_str!("../templates/propose.html")),
         ("bases.html",      include_str!("../templates/bases.html")),
+        ("search.html",     include_str!("../templates/search.html")),
         ("mcp_setup.html",  include_str!("../templates/mcp_setup.html")),
     ])?;
     Ok(tera)

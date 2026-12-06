@@ -162,6 +162,17 @@ pub enum NoteKind {
     Base,
 }
 
+impl NoteKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            NoteKind::Markdown => "markdown",
+            NoteKind::Canvas => "canvas",
+            NoteKind::Excalidraw => "excalidraw",
+            NoteKind::Base => "base",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct NoteEntry {
     pub path: String,

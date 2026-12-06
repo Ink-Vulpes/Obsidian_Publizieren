@@ -22,6 +22,80 @@ fn get_admin(ctx: &Context<'_>) -> Result<CurrentUser> {
     Ok(user)
 }
 
+fn get_upload_user(ctx: &Context<'_>) -> Result<CurrentUser> {
+    let user = get_user(ctx)?;
+    if !user.can_upload && !user.is_admin {
+        return Err(async_graphql::Error::new("Keine Upload-Berechtigung"));
+    }
+    Ok(user)
+}
+
+/// Lower-cased search terms; `"quoted text"` stays one term.
+fn search_terms(text: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    for (i, part) in text.split('"').enumerate() {
+        if i % 2 == 1 {
+            let phrase = part.trim();
+            if !phrase.is_empty() {
+                terms.push(phrase.to_lowercase());
+            }
+        } else {
+            terms.extend(part.split_whitespace().map(str::to_lowercase));
+        }
+    }
+    terms
+}
+
+/// ~200 characters around the first term found, cut on character boundaries.
+fn search_excerpt(text: &str, terms: &[String]) -> String {
+    const CONTEXT: usize = 100;
+    let chars: Vec<char> = text.chars().collect();
+    let lower: Vec<char> = chars.iter().map(|c| c.to_lowercase().next().unwrap_or(*c)).collect();
+    let hit = terms.iter().find_map(|term| {
+        let needle: Vec<char> = term.chars().collect();
+        if needle.is_empty() || needle.len() > lower.len() {
+            return None;
+        }
+        (0..=lower.len() - needle.len())
+            .find(|&i| lower[i..i + needle.len()] == needle[..])
+            .map(|i| (i, needle.len()))
+    });
+    match hit {
+        Some((pos, len)) => {
+            let start = pos.saturating_sub(CONTEXT);
+            let end = (pos + len + CONTEXT).min(chars.len());
+            format!(
+                "{}{}{}",
+                if start > 0 { "…" } else { "" },
+                chars[start..end].iter().collect::<String>(),
+                if end < chars.len() { "…" } else { "" }
+            )
+        }
+        None => {
+            let head: String = chars.iter().take(2 * CONTEXT).collect();
+            if chars.len() > 2 * CONTEXT { format!("{head}…") } else { head }
+        }
+    }
+}
+
+fn tree_nodes(value: &serde_json::Value) -> Vec<FileTreeNodeGql> {
+    value
+        .as_array()
+        .map(|nodes| {
+            nodes
+                .iter()
+                .map(|n| FileTreeNodeGql {
+                    name: n["name"].as_str().unwrap_or_default().to_string(),
+                    is_folder: n["type"] == "folder",
+                    slug: n["slug"].as_str().map(str::to_string),
+                    kind: n["kind"].as_str().map(str::to_string),
+                    children: tree_nodes(&n["children"]),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[Object(rename_fields = "snake_case", rename_args = "snake_case")]
 impl QueryRoot {
     async fn me(&self, ctx: &Context<'_>) -> Option<UserWithPermissionsGql> {
@@ -59,8 +133,9 @@ impl QueryRoot {
         })
     }
 
+    /// Alle Dateien des Vaults mit Prüfsumme (für die Synchronisation; nur mit Upload-Recht).
     async fn file_manifest(&self, ctx: &Context<'_>) -> Result<Vec<FileManifestEntryGql>> {
-        get_user(ctx)?;
+        get_upload_user(ctx)?;
         let state = ctx.data::<AppState>()?;
         let vault_root = PathBuf::from(&state.config.server.vault_path);
         let mut entries = vec![];
@@ -101,22 +176,101 @@ impl QueryRoot {
         Ok(entries)
     }
 
+    /// Alle Notizen, die der Nutzer sehen darf.
     async fn note_list(&self, ctx: &Context<'_>) -> Result<Vec<NoteEntryGql>> {
-        get_user(ctx)?;
+        let user = get_user(ctx)?;
         let state = ctx.data::<AppState>()?;
         let vault = state.vault.read().await;
-        let mut notes: Vec<NoteEntryGql> = vault.notes.values().map(|n| NoteEntryGql {
-            slug: n.slug.clone(),
-            title: n.title.clone(),
-            kind: match n.kind {
-                crate::vault::NoteKind::Markdown => "markdown",
-                crate::vault::NoteKind::Canvas => "canvas",
-                crate::vault::NoteKind::Excalidraw => "excalidraw",
-                crate::vault::NoteKind::Base => "base",
-            }.to_string(),
-        }).collect();
+        let mut notes: Vec<NoteEntryGql> = vault
+            .notes
+            .values()
+            .filter(|n| crate::routes::api::note_visible(n, &user, state))
+            .map(|n| NoteEntryGql {
+                slug: n.slug.clone(),
+                title: n.title.clone(),
+                kind: n.kind.as_str().to_string(),
+            })
+            .collect();
         notes.sort_by(|a, b| a.slug.cmp(&b.slug));
         Ok(notes)
+    }
+
+    /// Dateibaum wie im Explorer der Webseite (nur sichtbare Notizen).
+    async fn file_tree(&self, ctx: &Context<'_>) -> Result<Vec<FileTreeNodeGql>> {
+        let user = get_user(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let vault = state.vault.read().await;
+        let tree = crate::routes::note::build_file_tree_json_filtered(&vault, &user, state);
+        Ok(tree_nodes(&tree))
+    }
+
+    /// Eine Notiz per Slug, Pfad oder Name (Auflösung wie bei Wikilinks).
+    /// `null`, wenn sie nicht existiert oder der Nutzer sie nicht sehen darf.
+    async fn note(&self, ctx: &Context<'_>, slug: String) -> Result<Option<NoteGql>> {
+        let user = get_user(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let vault = state.vault.read().await;
+        let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &user, state);
+
+        let Some(entry) = vault.notes.get(&slug).or_else(|| vault.resolve_note(&slug, None)) else {
+            return Ok(None);
+        };
+        if !visible(entry) {
+            return Ok(None);
+        }
+
+        let source = tokio::fs::read_to_string(vault.root.join(&entry.path)).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        let html = (entry.kind == crate::vault::NoteKind::Markdown).then(|| {
+            crate::parser::markdown::parse_markdown(
+                &source,
+                &vault,
+                user.is_admin || user.sees_all,
+                &entry.slug,
+            )
+            .html
+        });
+
+        // Same order as in the file (the stored map is unordered).
+        let mut frontmatter: Vec<FrontmatterEntryGql> = entry.frontmatter.iter()
+            .map(|(k, v)| FrontmatterEntryGql { key: k.clone(), value: v.clone() })
+            .collect();
+        frontmatter.sort_by_key(|f| source.find(&format!("\n{}:", f.key)).unwrap_or(usize::MAX));
+
+        Ok(Some(NoteGql {
+            slug: entry.slug.clone(),
+            title: entry.title.clone(),
+            kind: entry.kind.as_str().to_string(),
+            path: entry.path.clone(),
+            tags: entry.tags.clone(),
+            frontmatter,
+            // The raw file is already available to these rights (export, MCP read_note).
+            content: (user.is_admin || user.can_download || user.can_use_mcp).then_some(source),
+            html,
+            links: entry.link_slugs.iter()
+                .filter_map(|s| vault.notes.get(s))
+                .filter(|n| visible(n))
+                .map(NoteRefGql::from)
+                .collect(),
+            backlinks: vault.get_backlinks(&entry.slug).into_iter()
+                .filter(|n| visible(n))
+                .map(NoteRefGql::from)
+                .collect(),
+        }))
+    }
+
+    /// Eigene API-Tokens (benötigt das MCP-Recht).
+    async fn api_tokens(&self, ctx: &Context<'_>) -> Result<Vec<ApiTokenGql>> {
+        let user = super::require_token_manager(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let tokens = crate::db::list_mcp_tokens(&state.db, user.id).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        Ok(tokens.into_iter().map(|t| ApiTokenGql {
+            id: t.id,
+            name: t.name,
+            created_at: t.created_at.to_rfc3339(),
+            expires_at: super::api_token_expiry(t.created_at),
+        }).collect())
     }
 
     async fn proposals(&self, ctx: &Context<'_>) -> Result<Vec<ProposalGql>> {
@@ -140,6 +294,7 @@ impl QueryRoot {
     /// Sucht Notizen anhand von Volltext, Tags und/oder Frontmatter-Feldern.
     /// Alle angegebenen Filter werden mit UND verknüpft;
     /// mehrere `tags` werden mit ODER verknüpft (mind. eines muss passen).
+    /// `text`: alle Wörter müssen in Titel oder Text vorkommen; "in Anführungszeichen" als Phrase.
     async fn search_notes(
         &self,
         ctx: &Context<'_>,
@@ -152,7 +307,7 @@ impl QueryRoot {
         let state = ctx.data::<AppState>()?;
         let vault = state.vault.read().await;
 
-        let text_lc = text.as_deref().map(str::to_lowercase);
+        let terms = search_terms(text.as_deref().unwrap_or(""));
         let tags_lc: Option<Vec<String>> = tags.map(|ts| ts.iter().map(|t| t.to_lowercase()).collect());
 
         let mut results: Vec<NoteSearchResultGql> = vec![];
@@ -160,13 +315,13 @@ impl QueryRoot {
         'outer: for note in vault.notes.values() {
             if !crate::routes::api::note_visible(note, &user, state) { continue; }
 
-            // Text filter
-            if let Some(q) = &text_lc {
-                let in_title = note.title.to_lowercase().contains(q.as_str());
-                let in_body = vault.search_index.get(&note.slug)
-                    .map(|t| t.to_lowercase().contains(q.as_str()))
-                    .unwrap_or(false);
-                if !in_title && !in_body { continue; }
+            // Text filter: every term in title or body
+            if !terms.is_empty() {
+                let title_lc = note.title.to_lowercase();
+                let body_lc = vault.search_index.get(&note.slug).map(|t| t.to_lowercase()).unwrap_or_default();
+                if !terms.iter().all(|t| title_lc.contains(t.as_str()) || body_lc.contains(t.as_str())) {
+                    continue;
+                }
             }
 
             // Tags filter (any match)
@@ -194,19 +349,7 @@ impl QueryRoot {
                 }
             }
 
-            let excerpt = if let Some(q) = &text_lc {
-                vault.search_index.get(&note.slug).map(|t| {
-                    if let Some(pos) = t.to_lowercase().find(q.as_str()) {
-                        let start = pos.saturating_sub(100);
-                        let end = (pos + q.len() + 100).min(t.len());
-                        format!("…{}…", &t[start..end])
-                    } else {
-                        t.chars().take(200).collect::<String>()
-                    }
-                })
-            } else {
-                vault.search_index.get(&note.slug).map(|t| t.chars().take(200).collect())
-            };
+            let excerpt = vault.search_index.get(&note.slug).map(|t| search_excerpt(t, &terms));
 
             let mut fm: Vec<FrontmatterEntryGql> = note.frontmatter.iter()
                 .map(|(k, v)| FrontmatterEntryGql { key: k.clone(), value: v.clone() })
@@ -220,11 +363,54 @@ impl QueryRoot {
                 frontmatter: fm,
                 excerpt,
             });
-
-            if results.len() >= limit as usize { break; }
         }
 
+        // Sort before truncating, otherwise the kept subset depends on hash order.
         results.sort_by(|a, b| a.slug.cmp(&b.slug));
+        results.truncate(limit.clamp(1, 500) as usize);
         Ok(results)
+    }
+
+    /// Tags und Frontmatter-Felder aller sichtbaren Notizen mit Häufigkeit (für Suchfilter).
+    async fn search_facets(&self, ctx: &Context<'_>) -> Result<SearchFacetsGql> {
+        let user = get_user(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let vault = state.vault.read().await;
+        let mut tags: std::collections::BTreeMap<String, i32> = Default::default();
+        let mut keys: std::collections::BTreeMap<String, i32> = Default::default();
+        for note in vault.notes.values().filter(|n| crate::routes::api::note_visible(n, &user, state)) {
+            for tag in &note.tags {
+                *tags.entry(tag.clone()).or_default() += 1;
+            }
+            for key in note.frontmatter.keys() {
+                *keys.entry(key.clone()).or_default() += 1;
+            }
+        }
+        let by_count = |map: std::collections::BTreeMap<String, i32>| {
+            let mut facets: Vec<FacetGql> = map.into_iter().map(|(name, count)| FacetGql { name, count }).collect();
+            facets.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+            facets
+        };
+        Ok(SearchFacetsGql { tags: by_count(tags), metadata_keys: by_count(keys) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terms_split_words_and_keep_phrases() {
+        assert_eq!(search_terms(r#"Rust  "Docker Compose" Höhe"#), vec!["rust", "docker compose", "höhe"]);
+        assert!(search_terms("   ").is_empty());
+    }
+
+    #[test]
+    fn excerpt_cuts_on_character_boundaries() {
+        // Multi-byte characters around the hit used to make byte slicing panic.
+        let text = format!("{}Treffer{}", "äöü".repeat(60), "ßẞ".repeat(60));
+        let ex = search_excerpt(&text, &["treffer".to_string()]);
+        assert!(ex.contains("Treffer") && ex.starts_with('…') && ex.ends_with('…'));
+        assert_eq!(search_excerpt("kurz", &["fehlt".to_string()]), "kurz");
     }
 }

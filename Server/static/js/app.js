@@ -250,6 +250,26 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 
 
+// ── GraphQL (session cookie auth) ─────────────────────────────────────────────
+async function graphqlRequest(query, variables) {
+  const resp = await fetch('/graphql', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, variables: variables || {} }),
+  });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  const result = await resp.json();
+  if (result.errors && result.errors.length) throw new Error(result.errors[0].message);
+  return result.data;
+}
+
+async function saveNoteGroups(slug, groups) {
+  await graphqlRequest(
+    'mutation($slug:String!,$groups:[String!]!){set_note_meta(slug:$slug,groups:$groups)}',
+    { slug, groups },
+  );
+}
+
 // ── File tree loader & renderer ───────────────────────────────────────────────
 async function loadFileTree(container) {
   try {
