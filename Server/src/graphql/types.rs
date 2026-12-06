@@ -11,6 +11,7 @@ pub struct UserPermissionsGql {
     pub sees_all: bool,
     pub can_propose: bool,
     pub can_use_mcp: bool,
+    pub can_download: bool,
 }
 
 impl From<&crate::db::UserPermissions> for UserPermissionsGql {
@@ -24,6 +25,7 @@ impl From<&crate::db::UserPermissions> for UserPermissionsGql {
             sees_all: p.sees_all,
             can_propose: p.can_propose,
             can_use_mcp: p.can_use_mcp,
+            can_download: p.can_download,
         }
     }
 }
@@ -157,6 +159,8 @@ pub struct UpdatePermissionsInput {
     pub sees_all: bool,
     pub can_propose: bool,
     pub can_use_mcp: bool,
+    #[graphql(default)]
+    pub can_download: bool,
     pub folders: Option<Vec<String>>,
 }
 

@@ -148,8 +148,6 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   grid-template-areas: "left center right";
   flex: 1;
   width: 100%;
-  max-width: 1600px;
-  margin: 0 auto;
   padding: var(--gutter);
   gap: var(--gutter);
   align-items: start;
@@ -161,7 +159,7 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   border: var(--border-panel);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-panel);
-  overflow-y: auto;
+  overflow: visible; /* edge tab protrudes outside */
   position: sticky;
   top: var(--gutter);
   height: calc(100vh - 2 * var(--gutter));
@@ -171,12 +169,20 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .left-sidebar  { grid-area: left; }
 .right-sidebar { grid-area: right; }
 
+/* Scroll wrapper — takes over overflow from .sidebar */
+.sidebar-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  height: 100%;
+  border-radius: inherit;
+}
+
 .sidebar-inner {
   display: flex;
   flex-direction: column;
   gap: 0;
   padding: 1.25rem 0.75rem;
-  height: 100%;
+  min-height: 100%;
 }
 
 /* ── Site logo ───────────────────────────────── */
@@ -381,7 +387,7 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   box-shadow: var(--shadow-panel);
   padding: 2.5rem 3rem;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip; /* not `hidden`: that makes a scroll container and breaks the sticky note actions */
   min-height: calc(100vh - 2 * var(--gutter));
 }
 
@@ -411,27 +417,110 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 
 .note-header { margin-bottom: 1.75rem; }
 
-.sidebar-propose-btn {
+/* ── Floating note actions (download, propose) ─ */
+/* Zero-height sticky anchor: follows the scroll without taking layout space. */
+.note-actions-anchor {
+  position: sticky;
+  top: calc(var(--gutter) + 0.75rem);
+  height: 0;
+  z-index: 30;
+  display: flex;
+  justify-content: flex-end;
+  margin-right: -2.25rem;
+}
+.note-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  height: max-content;
+  padding: 0.3rem;
+  background: var(--bg-card);
+  border: var(--border-panel);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-panel);
+}
+.note-action-wrap { position: relative; display: flex; }
+.note-action {
+  position: relative;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-  padding: 0.45rem 0.7rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: var(--ctp-crust);
-  background: var(--secondary);
+  justify-content: center;
+  padding: 0;
   border: none;
   border-radius: var(--radius);
-  text-decoration: none;
-  margin-bottom: 0.4rem;
-  transition: background var(--transition), box-shadow var(--transition);
+  background: none;
+  color: var(--ctp-overlay2);
+  cursor: pointer;
+  transition: color var(--transition), background var(--transition);
 }
-.sidebar-propose-btn:hover {
-  background: var(--tertiary);
-  box-shadow: 0 2px 10px rgba(203, 166, 247, 0.25);
-  color: var(--ctp-crust);
+.note-action:hover,
+.note-action[aria-expanded="true"] { color: var(--dark); background: var(--ctp-surface0); }
+.note-action svg { width: 16px; height: 16px; }
+
+/* Hover text */
+.note-action[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius);
+  background: var(--dark);
+  color: var(--bg-card);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.note-action:hover::after,
+.note-action:focus-visible::after { opacity: 1; }
+.note-action[aria-expanded="true"]::after { opacity: 0; }
+
+.download-menu {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: -0.3rem;
+  min-width: 250px;
+  padding: 0.35rem;
+  background: var(--bg-card);
+  border: var(--border-panel);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-modal);
+}
+.download-menu[hidden] { display: none; }
+.download-menu-title {
+  padding: 0.3rem 0.55rem 0.4rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--gray);
+}
+.download-menu a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: var(--radius);
+  color: var(--dark);
+  font-size: 0.88rem;
   text-decoration: none;
+  white-space: nowrap;
+}
+.download-menu a:hover,
+.download-menu a:focus-visible { background: var(--ctp-surface0); text-decoration: none; }
+.download-menu svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--ctp-overlay2); }
+.download-menu small {
+  margin-left: auto;
+  padding-left: 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--gray);
 }
 
 .note-title {
@@ -983,26 +1072,197 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .empty-state p { color: var(--darkgray); }
 .empty-state .hint { font-size: 0.9rem; color: var(--gray); }
 
-/* ── Responsive ──────────────────────────────── */
+/* ── Collapsible panels ──────────────────────── */
+:root {
+  --sidebar-strip-w: 20px;
+  --float-z: 150;
+}
+
+/* ── Edge tab ────────────────────────────────── */
+/* Protrudes from the sidebar boundary to serve as toggle */
+.sidebar-edge-tab {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 48px;
+  background: var(--bg-sidebar);
+  border: var(--border-panel);
+  cursor: pointer;
+  color: var(--ctp-overlay2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  padding: 0;
+  transition: color var(--transition), background var(--transition);
+}
+.sidebar-edge-tab:hover { color: var(--dark); background: var(--ctp-surface0); }
+.sidebar-edge-tab svg {
+  width: 10px; height: 10px; display: block;
+  transition: transform 220ms ease;
+  flex-shrink: 0;
+}
+
+/* Tab sits fully outside the panel; its background covers the panel's 1px
+   border so both read as one shape. Width ≤ gutter keeps it off the center panel. */
+.left-sidebar .sidebar-edge-tab {
+  right: -12px;
+  border-left: none;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.right-sidebar .sidebar-edge-tab {
+  left: -12px;
+  border-right: none;
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+/* Flip chevron when collapsed */
+body.left-collapsed  .left-sidebar  .sidebar-edge-tab svg { transform: rotate(180deg); }
+body.right-collapsed .right-sidebar .sidebar-edge-tab svg { transform: rotate(180deg); }
+
+/* Grid transitions on collapse */
+#quartz-body { transition: grid-template-columns 220ms ease; }
+
+/* Left collapsed → strip */
+body.left-collapsed #quartz-body {
+  grid-template-columns: var(--sidebar-strip-w) 1fr var(--right-w);
+  grid-template-areas: "left center right";
+}
+body.right-collapsed #quartz-body {
+  grid-template-columns: var(--sidebar-w) 1fr var(--sidebar-strip-w);
+  grid-template-areas: "left center right";
+}
+body.left-collapsed.right-collapsed #quartz-body {
+  grid-template-columns: var(--sidebar-strip-w) 1fr var(--sidebar-strip-w);
+}
+
+/* Strip: hide sidebar-scroll, edge tab stays visible */
+body.left-collapsed  .left-sidebar  .sidebar-scroll { display: none; }
+body.right-collapsed .right-sidebar .sidebar-scroll { display: none; }
+
+/* ── Responsive: floating panels ─────────────── */
 @media (max-width: 1200px) {
   #quartz-body {
     grid-template-columns: var(--sidebar-w) 1fr;
     grid-template-areas: "left center";
   }
-  .right-sidebar { display: none; }
+  body.left-collapsed #quartz-body {
+    grid-template-columns: var(--sidebar-strip-w) 1fr;
+    grid-template-areas: "left center";
+  }
+
+  /* Right sidebar: floating panel */
+  .right-sidebar {
+    position: fixed !important;
+    top: var(--gutter);
+    right: var(--gutter);
+    height: calc(100vh - 2 * var(--gutter));
+    width: var(--right-w) !important;
+    z-index: var(--float-z);
+    transform: translateX(calc(100% + var(--gutter) + 16px)); /* + edge tab width */
+    transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+    display: block !important;
+  }
+  .right-sidebar.float-open {
+    transform: translateX(0) !important;
+    box-shadow: var(--shadow-modal);
+  }
+  /* right-collapsed has no meaning in float mode */
+  body.right-collapsed .right-sidebar .sidebar-scroll { display: block; }
+
+  /* Stay below the fixed panel button in the top-right corner */
+  .note-actions-anchor { top: calc(var(--gutter) + 3.25rem); }
 }
 
 @media (max-width: 768px) {
   #quartz-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: 1fr !important;
     grid-template-areas: "center";
     padding: calc(var(--gutter) / 2);
     gap: calc(var(--gutter) / 2);
   }
-  .left-sidebar { display: none; }
-  .center { padding: 1.5rem 1.25rem; }
+  /* Extra top padding keeps the title clear of the fixed FABs */
+  .center { padding: 3.75rem 1.25rem 1.5rem; }
   .note-title { font-size: 1.5rem; }
+
+  /* Left sidebar: floating panel */
+  .left-sidebar {
+    position: fixed !important;
+    top: var(--gutter);
+    left: var(--gutter);
+    height: calc(100vh - 2 * var(--gutter));
+    width: var(--sidebar-w) !important;
+    z-index: var(--float-z);
+    transform: translateX(calc(-100% - var(--gutter) - 16px)); /* + edge tab width */
+    transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1) !important;
+    display: block !important;
+  }
+  .left-sidebar.float-open {
+    transform: translateX(0) !important;
+    box-shadow: var(--shadow-modal);
+  }
+  /* left-collapsed has no meaning in float mode */
+  body.left-collapsed .left-sidebar .sidebar-scroll { display: flex; flex-direction: column; }
+
+  /* Horizontal bar in the top strip, between the two corner buttons */
+  .note-actions-anchor {
+    top: 11px;
+    margin: -3.45rem 0 3.45rem; /* lift into the top strip without moving the content */
+    justify-content: center;
+  }
+  .note-actions { flex-direction: row; }
+  .note-action[data-tip]::after {
+    right: auto;
+    left: 50%;
+    top: calc(100% + 8px);
+    transform: translateX(-50%);
+  }
+  .download-menu {
+    right: auto;
+    left: 50%;
+    top: calc(100% + 8px);
+    transform: translateX(-50%);
+  }
 }
+
+/* ── Floating panel backdrop ─────────────────── */
+#sidebar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: calc(var(--float-z) - 2);
+  cursor: pointer;
+}
+#sidebar-backdrop.visible { display: block; }
+
+/* ── FAB buttons (floating trigger) ─────────────*/
+.sidebar-fab {
+  position: fixed;
+  z-index: calc(var(--float-z) - 1);
+  background: var(--bg-sidebar);
+  border: var(--border-panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-panel);
+  cursor: pointer;
+  color: var(--ctp-overlay1);
+  display: none; /* JS shows/hides */
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem;
+  opacity: 0;
+  transition: color var(--transition), background var(--transition), opacity 200ms ease;
+}
+.sidebar-fab.fab-visible { display: flex; opacity: 1; }
+.sidebar-fab:hover { color: var(--dark); background: var(--ctp-surface0); }
+.sidebar-fab svg { width: 16px; height: 16px; }
+
+/* FABs at top corners */
+.left-fab  { left: calc(var(--gutter) + 2px); top: calc(var(--gutter) + 4px); }
+.right-fab { right: calc(var(--gutter) + 2px); top: calc(var(--gutter) + 4px); }
 
 /* ── Scrollbar ───────────────────────────────── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }

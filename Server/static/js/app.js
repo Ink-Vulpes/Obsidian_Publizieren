@@ -84,6 +84,155 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // ── Sidebar panel management ───────────────────────────────────────────────
+  (function initSidebars() {
+    const leftSidebar  = document.getElementById('left');
+    const rightSidebar = document.getElementById('right');
+    const backdrop     = document.getElementById('sidebar-backdrop');
+    const leftBtn      = document.getElementById('left-sidebar-toggle-btn');
+    const rightBtn     = document.getElementById('right-sidebar-toggle-btn');
+    const leftFab      = document.getElementById('left-fab');
+    const rightFab     = document.getElementById('right-fab');
+
+    if (!leftSidebar || !rightSidebar) return;
+
+    const BP_RIGHT_FLOAT = 1200; // right sidebar floats below this
+    const BP_LEFT_FLOAT  = 768;  // left sidebar floats below this
+
+    function isRightFloating() { return window.innerWidth <= BP_RIGHT_FLOAT; }
+    function isLeftFloating()  { return window.innerWidth <= BP_LEFT_FLOAT; }
+
+    function getState(key)    { try { return localStorage.getItem(key); } catch { return null; } }
+    function setState(key, v) { try { if (v == null) localStorage.removeItem(key); else localStorage.setItem(key, v); } catch {} }
+
+    function updateBackdrop() {
+      const anyFloat = leftSidebar.classList.contains('float-open') || rightSidebar.classList.contains('float-open');
+      if (backdrop) backdrop.classList.toggle('visible', anyFloat);
+    }
+
+    function applyLeft() {
+      const floating = isLeftFloating();
+      if (floating) {
+        document.body.classList.remove('left-collapsed');
+        const open = getState('left') === 'float-open';
+        leftSidebar.classList.toggle('float-open', open);
+        if (leftFab) leftFab.classList.toggle('fab-visible', !open);
+      } else {
+        leftSidebar.classList.remove('float-open');
+        if (leftFab) leftFab.classList.remove('fab-visible');
+        document.body.classList.toggle('left-collapsed', getState('left') === 'collapsed');
+      }
+    }
+
+    function applyRight() {
+      const floating = isRightFloating();
+      if (floating) {
+        document.body.classList.remove('right-collapsed');
+        const open = getState('right') === 'float-open';
+        rightSidebar.classList.toggle('float-open', open);
+        if (rightFab) rightFab.classList.toggle('fab-visible', !open);
+      } else {
+        rightSidebar.classList.remove('float-open');
+        if (rightFab) rightFab.classList.remove('fab-visible');
+        document.body.classList.toggle('right-collapsed', getState('right') === 'collapsed');
+      }
+    }
+
+    function toggleLeft() {
+      if (isLeftFloating()) {
+        const opening = !leftSidebar.classList.contains('float-open');
+        leftSidebar.classList.toggle('float-open', opening);
+        if (leftFab) leftFab.classList.toggle('fab-visible', !opening);
+        setState('left', opening ? 'float-open' : null);
+      } else {
+        const collapsing = !document.body.classList.contains('left-collapsed');
+        document.body.classList.toggle('left-collapsed', collapsing);
+        setState('left', collapsing ? 'collapsed' : null);
+      }
+      updateBackdrop();
+    }
+
+    function toggleRight() {
+      if (isRightFloating()) {
+        const opening = !rightSidebar.classList.contains('float-open');
+        rightSidebar.classList.toggle('float-open', opening);
+        if (rightFab) rightFab.classList.toggle('fab-visible', !opening);
+        setState('right', opening ? 'float-open' : null);
+      } else {
+        const collapsing = !document.body.classList.contains('right-collapsed');
+        document.body.classList.toggle('right-collapsed', collapsing);
+        setState('right', collapsing ? 'collapsed' : null);
+      }
+      updateBackdrop();
+    }
+
+    function closeAllFloating() {
+      leftSidebar.classList.remove('float-open');
+      rightSidebar.classList.remove('float-open');
+      if (leftFab && isLeftFloating())   leftFab.classList.add('fab-visible');
+      if (rightFab && isRightFloating()) rightFab.classList.add('fab-visible');
+      if (getState('left')  === 'float-open') setState('left',  null);
+      if (getState('right') === 'float-open') setState('right', null);
+      updateBackdrop();
+    }
+
+    // Init
+    applyLeft();
+    applyRight();
+    updateBackdrop();
+
+    // Buttons
+    if (leftBtn)  leftBtn.addEventListener('click',  toggleLeft);
+    if (rightBtn) rightBtn.addEventListener('click', toggleRight);
+    if (leftFab)  leftFab.addEventListener('click',  toggleLeft);
+    if (rightFab) rightFab.addEventListener('click', toggleRight);
+    if (backdrop) backdrop.addEventListener('click', closeAllFloating);
+
+    // Resize: re-apply states when crossing breakpoints
+    let prevRightFloat = isRightFloating();
+    let prevLeftFloat  = isLeftFloating();
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const curRightFloat = isRightFloating();
+        const curLeftFloat  = isLeftFloating();
+        if (curRightFloat !== prevRightFloat) { prevRightFloat = curRightFloat; applyRight(); updateBackdrop(); }
+        if (curLeftFloat  !== prevLeftFloat)  { prevLeftFloat  = curLeftFloat;  applyLeft();  updateBackdrop(); }
+      }, 80);
+    });
+  })();
+
+  // ── Note actions: download menu ────────────────────────────────────────────
+  (function initDownloadMenu() {
+    const btn  = document.getElementById('download-menu-btn');
+    const menu = document.getElementById('download-menu');
+    if (!btn || !menu) return;
+
+    function setOpen(open) {
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    }
+
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      setOpen(menu.hidden);
+      if (!menu.hidden) menu.querySelector('a')?.focus();
+    });
+    menu.addEventListener('click', e => {
+      if (e.target.closest('a')) setOpen(false);
+    });
+    document.addEventListener('click', e => {
+      if (!menu.hidden && !menu.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        setOpen(false);
+        btn.focus();
+      }
+    });
+  })();
+
   // ── Reload link ────────────────────────────────────────────────────────────
   const reloadLink = document.getElementById('reload-link');
   if (reloadLink) {

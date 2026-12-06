@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use crate::vault::{NoteKind, Vault};
 
+// Target may be empty for same-note heading links: [[#Heading]]
 static WIKILINK_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r"\[\[([^\]|#\n]+?)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]").unwrap()
+    Regex::new(r"\[\[([^\]|#\n]*?)(?:#([^\]|]*))?(?:\|([^\]]*))?\]\]").unwrap()
 });
 static EMBED_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"!\[\[([^\]]+)\]\]").unwrap());
@@ -48,7 +49,8 @@ pub struct ParsedNote {
     pub toc: Vec<TocEntry>,
 }
 
-pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool) -> ParsedNote {
+/// `source_slug` is the note being rendered; links are resolved relative to it.
+pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool, source_slug: &str) -> ParsedNote {
     let (fm, body) = split_frontmatter(content);
     let frontmatter = parse_frontmatter_map(fm);
 
@@ -70,8 +72,8 @@ pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool) -> ParsedNot
     let (body_no_math, math_slots) = protect_math(body);
     let processed = preprocess_highlights(&body_no_math);
     let processed = preprocess_youtube(&processed);
-    let processed = preprocess_embeds(&processed, vault, sees_all);
-    let processed = preprocess_wikilinks(&processed, vault);
+    let processed = preprocess_embeds(&processed, vault, sees_all, source_slug);
+    let processed = preprocess_wikilinks(&processed, vault, source_slug);
 
     let mut opts = comrak::Options::default();
     opts.extension.strikethrough = true;
@@ -181,7 +183,12 @@ fn preprocess_highlights(content: &str) -> String {
     result
 }
 
-fn preprocess_wikilinks(content: &str, vault: &Vault) -> String {
+fn note_href(slug: &str) -> String {
+    let path: Vec<_> = slug.split('/').map(urlencoding::encode).collect();
+    format!("/note/{}", path.join("/"))
+}
+
+fn preprocess_wikilinks(content: &str, vault: &Vault, source_slug: &str) -> String {
     // Protect code blocks and inline code from wikilink substitution
     static CODE_BLOCK_RE: Lazy<Regex> =
         Lazy::new(|| Regex::new(r"(?s)```[^`]*?```|`[^`\n]+`").unwrap());
@@ -196,22 +203,20 @@ fn preprocess_wikilinks(content: &str, vault: &Vault) -> String {
     let replaced = WIKILINK_RE
         .replace_all(&protected, |caps: &regex::Captures| {
             let target = caps.get(1).map(|m| m.as_str().trim()).unwrap_or("");
-            let heading = caps.get(2).map(|m| m.as_str());
-            let alias = caps.get(3).map(|m| m.as_str().trim());
+            let heading = caps.get(2).map(|m| m.as_str().trim()).filter(|h| !h.is_empty());
+            let alias = caps.get(3).map(|m| m.as_str().trim()).filter(|a| !a.is_empty());
+            // Same rule as inject_heading_ids, so the jump target exists.
+            let anchor = heading.map(|h| format!("#{}", slugify(h))).unwrap_or_default();
 
-            let display = alias.unwrap_or(target);
-            let base_href = vault
-                .resolve_link(target)
-                .unwrap_or_else(|| format!("/note/{}", urlencoding::encode(target)));
+            if target.is_empty() {
+                return match heading {
+                    Some(h) => format!(r#"<a href="{}" class="internal">{}</a>"#, anchor, alias.unwrap_or(h)),
+                    None => caps[0].to_string(),
+                };
+            }
 
-            let href = match heading {
-                Some(h) if !h.is_empty() => format!(
-                    "{}#{}",
-                    base_href,
-                    h.to_lowercase().replace(' ', "-")
-                ),
-                _ => base_href,
-            };
+            // `\` before the pipe escapes it inside tables: [[Note\|Alias]]
+            let display = alias.unwrap_or_else(|| target.trim_end_matches('\\'));
 
             // Determine if this is an asset link (PDF, image, …)
             let ext = std::path::Path::new(target)
@@ -225,12 +230,21 @@ fn preprocess_wikilinks(content: &str, vault: &Vault) -> String {
                 | "zip" | "docx" | "xlsx" | "pptx"
             );
 
-            let broken = if is_asset {
-                if vault.resolve_asset(target).is_some() { "" } else { " broken" }
-            } else if vault.find_by_title(target).is_some() {
-                ""
+            // The href and the "broken" flag come from the same lookup, and /note/
+            // routing uses that lookup too, so grey links never open a note.
+            let (href, broken) = if is_asset {
+                match vault.resolve_asset(target) {
+                    Some(url) => (url, ""),
+                    None => (format!("/vault-assets/{}", urlencoding::encode(target)), " broken"),
+                }
             } else {
-                " broken"
+                match vault.resolve_note(target, Some(source_slug)) {
+                    Some(note) => (format!("{}{}", note_href(&note.slug), anchor), ""),
+                    None => (
+                        format!("/note/{}", urlencoding::encode(target.trim_end_matches('\\'))),
+                        " broken",
+                    ),
+                }
             };
 
             let extra = if is_asset { r#" target="_blank" rel="noopener""# } else { "" };
@@ -250,7 +264,7 @@ fn preprocess_wikilinks(content: &str, vault: &Vault) -> String {
     result
 }
 
-fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool) -> String {
+fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool, source_slug: &str) -> String {
     EMBED_RE
         .replace_all(content, |caps: &regex::Captures| {
             let raw = caps.get(1).map(|m| m.as_str().trim()).unwrap_or("");
@@ -290,7 +304,7 @@ fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool) -> String {
 
             // Excalidraw embed: render inline as SVG
             if lower.ends_with(".excalidraw") {
-                if let Some(entry) = vault.find_by_title(target) {
+                if let Some(entry) = vault.resolve_note(target, Some(source_slug)) {
                     if entry.kind == NoteKind::Excalidraw {
                         let file_path = vault.root.join(&entry.path);
                         if let Ok(file_content) = std::fs::read_to_string(&file_path) {
@@ -316,7 +330,7 @@ fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool) -> String {
 
             // Bases embed: render the .base file inline as a table/list
             if lower.ends_with(".base") {
-                if let Some(entry) = vault.find_by_title(target) {
+                if let Some(entry) = vault.resolve_note(target, Some(source_slug)) {
                     let file_path = vault.root.join(&entry.path);
                     if let Ok(yaml) = std::fs::read_to_string(&file_path) {
                         let inner = super::bases::render_base(&yaml, vault, sees_all);
@@ -329,12 +343,14 @@ fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool) -> String {
                 }
             }
 
-            let href = vault
-                .resolve_link(target)
-                .unwrap_or_else(|| format!("/note/{}", urlencoding::encode(target)));
+            let (href, broken) = match vault.resolve_note(target, Some(source_slug)) {
+                Some(note) => (note_href(&note.slug), ""),
+                None => (format!("/note/{}", urlencoding::encode(target)), " broken"),
+            };
             format!(
-                "\n\n<div class=\"embed-note\"><a href=\"{}\" class=\"internal\">📎 {}</a></div>\n\n",
+                "\n\n<div class=\"embed-note\"><a href=\"{}\" class=\"internal{}\">📎 {}</a></div>\n\n",
                 href,
+                broken,
                 html_escape(target)
             )
         })

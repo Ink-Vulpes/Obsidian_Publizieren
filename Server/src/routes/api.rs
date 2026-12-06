@@ -138,7 +138,7 @@ pub async fn graph_data(
                 id: n.slug.clone(),
                 title: n.title.clone(),
                 tags: n.tags.clone(),
-                link_count: backlink_count + n.links_to.len(),
+                link_count: backlink_count + n.link_slugs.len(),
             }
         })
         .collect();
@@ -149,11 +149,9 @@ pub async fn graph_data(
         if !node_slugs.contains(&note.slug) {
             continue;
         }
-        for link_title in &note.links_to {
-            if let Some(target) = vault.title_to_slug.get(&link_title.to_lowercase()) {
-                if node_slugs.contains(target) {
-                    links.push(GraphLink { source: note.slug.clone(), target: target.clone() });
-                }
+        for target in &note.link_slugs {
+            if node_slugs.contains(target) {
+                links.push(GraphLink { source: note.slug.clone(), target: target.clone() });
             }
         }
     }

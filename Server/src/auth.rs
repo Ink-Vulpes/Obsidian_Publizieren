@@ -51,6 +51,7 @@ pub struct CurrentUser {
     pub sees_all: bool,
     pub can_propose: bool,
     pub can_use_mcp: bool,
+    pub can_download: bool,
 }
 
 impl CurrentUser {
@@ -84,6 +85,8 @@ impl From<Claims> for CurrentUser {
             sees_all: c.sees_all,
             can_propose: c.can_propose,
             can_use_mcp: c.can_use_mcp,
+            // Not carried in the token; auth_layer fills it from the DB.
+            can_download: c.is_admin,
         }
     }
 }
@@ -163,6 +166,42 @@ pub fn verify_jwt(token: &str, secret: &str) -> Option<CurrentUser> {
     Some(CurrentUser::from(data.claims))
 }
 
+// ── Live permission refresh ───────────────────────────────────────────────────
+
+/// The JWT only proves identity; rights are reloaded so admin changes apply
+/// immediately. Returns `None` if the user has been deleted.
+async fn load_current_user(db: &sqlx::MySqlPool, user_id: u32) -> anyhow::Result<Option<CurrentUser>> {
+    let Some(user) = crate::db::find_user_by_id(db, user_id).await? else {
+        return Ok(None);
+    };
+    let (perms, allowed_folders, groups) = tokio::try_join!(
+        crate::db::get_user_permissions(db, user_id),
+        crate::db::get_allowed_folders(db, user_id),
+        crate::db::get_user_group_names(db, user_id),
+    )?;
+
+    let is_admin = user.is_admin;
+    let can_manage_users = is_admin || perms.can_manage_users;
+    let can_manage_lists = is_admin || perms.can_manage_lists;
+    Ok(Some(CurrentUser {
+        id: user.id,
+        username: user.username,
+        is_admin,
+        can_upload: is_admin || perms.can_upload,
+        can_manage_users,
+        can_manage_lists,
+        can_access_admin: is_admin || can_manage_users || can_manage_lists,
+        folder_restriction: !is_admin && perms.folder_restriction,
+        allowed_folders,
+        groups,
+        sees_published: perms.sees_published,
+        sees_all: perms.sees_all,
+        can_propose: perms.can_propose,
+        can_use_mcp: perms.can_use_mcp,
+        can_download: is_admin || perms.can_download,
+    }))
+}
+
 // ── Axum middleware ───────────────────────────────────────────────────────────
 
 fn extract_user(jar: &CookieJar, req: &Request, secret: &str) -> Option<CurrentUser> {
@@ -189,7 +228,20 @@ pub async fn auth_layer(
     let path = req.uri().path().to_string();
     let secret = &state.config.auth.session_secret;
 
-    let user = extract_user(&jar, &req, secret);
+    let mut user = extract_user(&jar, &req, secret);
+
+    // Static assets need no rights; skip the DB round-trip for them.
+    if !path.starts_with("/static/") {
+        if let Some(token_user) = user.take() {
+            match load_current_user(&state.db, token_user.id).await {
+                Ok(fresh) => user = fresh,
+                Err(e) => {
+                    tracing::error!("load_current_user({}): {}", token_user.id, e);
+                    return axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response();
+                }
+            }
+        }
+    }
 
     // GraphQL endpoint: always pass through, inject Option<CurrentUser> for optional auth
     if path == "/graphql" {
