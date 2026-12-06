@@ -51,9 +51,6 @@ document.addEventListener('DOMContentLoaded', function () {
     loadFileTree(treeContainer);
   }
 
-  // ── Metadata links ─────────────────────────────────────────────────────────
-  renderMetadataLinks();
-
   // ── Callout folds ──────────────────────────────────────────────────────────
   document.querySelectorAll('.callout.foldable .callout-title').forEach(title => {
     title.addEventListener('click', () => {
@@ -84,6 +81,155 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // ── Sidebar panel management ───────────────────────────────────────────────
+  (function initSidebars() {
+    const leftSidebar  = document.getElementById('left');
+    const rightSidebar = document.getElementById('right');
+    const backdrop     = document.getElementById('sidebar-backdrop');
+    const leftBtn      = document.getElementById('left-sidebar-toggle-btn');
+    const rightBtn     = document.getElementById('right-sidebar-toggle-btn');
+    const leftFab      = document.getElementById('left-fab');
+    const rightFab     = document.getElementById('right-fab');
+
+    if (!leftSidebar || !rightSidebar) return;
+
+    const BP_RIGHT_FLOAT = 1200; // right sidebar floats below this
+    const BP_LEFT_FLOAT  = 768;  // left sidebar floats below this
+
+    function isRightFloating() { return window.innerWidth <= BP_RIGHT_FLOAT; }
+    function isLeftFloating()  { return window.innerWidth <= BP_LEFT_FLOAT; }
+
+    function getState(key)    { try { return localStorage.getItem(key); } catch { return null; } }
+    function setState(key, v) { try { if (v == null) localStorage.removeItem(key); else localStorage.setItem(key, v); } catch {} }
+
+    function updateBackdrop() {
+      const anyFloat = leftSidebar.classList.contains('float-open') || rightSidebar.classList.contains('float-open');
+      if (backdrop) backdrop.classList.toggle('visible', anyFloat);
+    }
+
+    function applyLeft() {
+      const floating = isLeftFloating();
+      if (floating) {
+        document.body.classList.remove('left-collapsed');
+        const open = getState('left') === 'float-open';
+        leftSidebar.classList.toggle('float-open', open);
+        if (leftFab) leftFab.classList.toggle('fab-visible', !open);
+      } else {
+        leftSidebar.classList.remove('float-open');
+        if (leftFab) leftFab.classList.remove('fab-visible');
+        document.body.classList.toggle('left-collapsed', getState('left') === 'collapsed');
+      }
+    }
+
+    function applyRight() {
+      const floating = isRightFloating();
+      if (floating) {
+        document.body.classList.remove('right-collapsed');
+        const open = getState('right') === 'float-open';
+        rightSidebar.classList.toggle('float-open', open);
+        if (rightFab) rightFab.classList.toggle('fab-visible', !open);
+      } else {
+        rightSidebar.classList.remove('float-open');
+        if (rightFab) rightFab.classList.remove('fab-visible');
+        document.body.classList.toggle('right-collapsed', getState('right') === 'collapsed');
+      }
+    }
+
+    function toggleLeft() {
+      if (isLeftFloating()) {
+        const opening = !leftSidebar.classList.contains('float-open');
+        leftSidebar.classList.toggle('float-open', opening);
+        if (leftFab) leftFab.classList.toggle('fab-visible', !opening);
+        setState('left', opening ? 'float-open' : null);
+      } else {
+        const collapsing = !document.body.classList.contains('left-collapsed');
+        document.body.classList.toggle('left-collapsed', collapsing);
+        setState('left', collapsing ? 'collapsed' : null);
+      }
+      updateBackdrop();
+    }
+
+    function toggleRight() {
+      if (isRightFloating()) {
+        const opening = !rightSidebar.classList.contains('float-open');
+        rightSidebar.classList.toggle('float-open', opening);
+        if (rightFab) rightFab.classList.toggle('fab-visible', !opening);
+        setState('right', opening ? 'float-open' : null);
+      } else {
+        const collapsing = !document.body.classList.contains('right-collapsed');
+        document.body.classList.toggle('right-collapsed', collapsing);
+        setState('right', collapsing ? 'collapsed' : null);
+      }
+      updateBackdrop();
+    }
+
+    function closeAllFloating() {
+      leftSidebar.classList.remove('float-open');
+      rightSidebar.classList.remove('float-open');
+      if (leftFab && isLeftFloating())   leftFab.classList.add('fab-visible');
+      if (rightFab && isRightFloating()) rightFab.classList.add('fab-visible');
+      if (getState('left')  === 'float-open') setState('left',  null);
+      if (getState('right') === 'float-open') setState('right', null);
+      updateBackdrop();
+    }
+
+    // Init
+    applyLeft();
+    applyRight();
+    updateBackdrop();
+
+    // Buttons
+    if (leftBtn)  leftBtn.addEventListener('click',  toggleLeft);
+    if (rightBtn) rightBtn.addEventListener('click', toggleRight);
+    if (leftFab)  leftFab.addEventListener('click',  toggleLeft);
+    if (rightFab) rightFab.addEventListener('click', toggleRight);
+    if (backdrop) backdrop.addEventListener('click', closeAllFloating);
+
+    // Resize: re-apply states when crossing breakpoints
+    let prevRightFloat = isRightFloating();
+    let prevLeftFloat  = isLeftFloating();
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        const curRightFloat = isRightFloating();
+        const curLeftFloat  = isLeftFloating();
+        if (curRightFloat !== prevRightFloat) { prevRightFloat = curRightFloat; applyRight(); updateBackdrop(); }
+        if (curLeftFloat  !== prevLeftFloat)  { prevLeftFloat  = curLeftFloat;  applyLeft();  updateBackdrop(); }
+      }, 80);
+    });
+  })();
+
+  // ── Note actions: download menu ────────────────────────────────────────────
+  (function initDownloadMenu() {
+    const btn  = document.getElementById('download-menu-btn');
+    const menu = document.getElementById('download-menu');
+    if (!btn || !menu) return;
+
+    function setOpen(open) {
+      menu.hidden = !open;
+      btn.setAttribute('aria-expanded', String(open));
+    }
+
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      setOpen(menu.hidden);
+      if (!menu.hidden) menu.querySelector('a')?.focus();
+    });
+    menu.addEventListener('click', e => {
+      if (e.target.closest('a')) setOpen(false);
+    });
+    document.addEventListener('click', e => {
+      if (!menu.hidden && !menu.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !menu.hidden) {
+        setOpen(false);
+        btn.focus();
+      }
+    });
+  })();
+
   // ── Reload link ────────────────────────────────────────────────────────────
   const reloadLink = document.getElementById('reload-link');
   if (reloadLink) {
@@ -103,75 +249,6 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 });
 
-// ── Metadata value link rendering ─────────────────────────────────────────────
-// Convert Obsidian wikilinks [[...]] and Markdown links [text](url) inside
-// .metadata-value spans to actual <a> elements.
-function renderMetadataLinks() {
-  document.querySelectorAll('.metadata-value').forEach(el => {
-    const text = el.textContent;
-    el.innerHTML = metaValueToHtml(text);
-  });
-}
-
-function metaValueToHtml(text) {
-  // Single wikilinks [[...]] and Markdown links [text](url) are handled
-  // directly — check before list detection so [[Note]] isn't stripped to [Note]
-  // by the list bracket regex.
-  if (isSingleLink(text)) {
-    return singleItemToHtml(text);
-  }
-  // List values: [item1, item2, ...] — split each item and render separately.
-  const listMatch = text.match(/^\[(.+)\]$/);
-  if (listMatch) {
-    const items = splitListItems(listMatch[1]);
-    if (items.length > 1 || !isSingleLink(listMatch[1])) {
-      return items.map(item => '<span class="meta-list-item">' + singleItemToHtml(item.trim()) + '</span>').join('');
-    }
-  }
-  return singleItemToHtml(text);
-}
-
-function singleItemToHtml(text) {
-  // Markdown link: [Display Text](URL)
-  const mdLink = text.match(/^\[([^\]]*)\]\(([^)]+)\)$/);
-  if (mdLink) {
-    const label = esc(mdLink[1]) || esc(mdLink[2]);
-    const href = esc(mdLink[2]);
-    const isExternal = /^https?:\/\//.test(mdLink[2]);
-    return `<a href="${href}"${isExternal ? ' target="_blank" rel="noopener"' : ''}>${label}</a>`;
-  }
-  // Obsidian wikilink: [[path|alias]] or [[path]]
-  const wikiLink = text.match(/^\[\[([^\]|#]+?)(?:\|([^\]]+))?\]\]$/);
-  if (wikiLink) {
-    const path = wikiLink[1].trim();
-    const alias = wikiLink[2] ? wikiLink[2].trim() : path;
-    // Skip wikilinks to file attachments (images, pdfs, etc.)
-    if (/\.(png|jpg|jpeg|gif|webp|svg|pdf|mp4|mov|excalidraw|canvas|base)$/i.test(path)) {
-      return esc(alias);
-    }
-    return `<a href="/note/${encodeURIComponent(path)}">${esc(alias)}</a>`;
-  }
-  return esc(text);
-}
-
-// Split "item1, [[link with, comma]], item2" on ", " outside brackets.
-function splitListItems(str) {
-  const items = [];
-  let depth = 0, current = '';
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
-    if (ch === '[') { depth++; current += ch; }
-    else if (ch === ']') { depth--; current += ch; }
-    else if (ch === ',' && depth === 0) { items.push(current); current = ''; if (str[i+1] === ' ') i++; }
-    else { current += ch; }
-  }
-  if (current) items.push(current);
-  return items;
-}
-
-function isSingleLink(text) {
-  return /^\[\[.+\]\]$/.test(text) || /^\[.+\]\(.+\)$/.test(text);
-}
 
 // ── File tree loader & renderer ───────────────────────────────────────────────
 async function loadFileTree(container) {

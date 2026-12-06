@@ -1,0 +1,26 @@
+/* PDF export: the note page's own stylesheet (light theme) plus these print overrides. */
+@page { size: A4; margin: 16mm 15mm 18mm; }
+
+* { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html, body { background: #fff !important; margin: 0; }
+
+.print-page.center {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: #fff;
+  padding: 0;
+  min-height: 0;
+  max-width: none;
+  overflow: visible;
+}
+.print-page .note-article { max-width: none; }
+
+.anchor-link, .callout-fold-icon { display: none !important; }
+.callout.collapsed .callout-content { display: block !important; }
+
+pre, pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+h1, h2, h3, h4, h5, h6 { break-after: avoid; }
+img, figure, table, pre, .callout, .math-block, .excalidraw-embed { break-inside: avoid; }
+.excalidraw-embed svg { max-height: none !important; }
+.excalidraw-loading { display: none; }

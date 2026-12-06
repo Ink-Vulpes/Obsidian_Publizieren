@@ -14,13 +14,18 @@ pub async fn index(
     let vault = state.vault.read().await;
 
     let visible = |n: &&crate::vault::NoteEntry| {
-        current_user.can_see_note(&n.slug)
-            && (current_user.is_admin || n.is_published)
-            && (current_user.is_admin || current_user.sees_all || current_user.sees_published || current_user.can_see_group_note(&n.required_groups))
+        crate::routes::api::note_visible(n, &current_user, &state)
     };
+    // Vault-root start note wins over a same-named note in a subfolder.
     let first = ["index", "home", "readme"]
         .iter()
-        .find_map(|t| vault.find_by_title(t).filter(|n| visible(&n)))
+        .find_map(|t| {
+            vault
+                .notes
+                .get(*t)
+                .filter(|n| visible(n))
+                .or_else(|| vault.find_by_title(t).filter(|n| visible(n)))
+        })
         .or_else(|| vault.notes.values().find(|n| visible(n)))
         .map(|n| n.slug.clone());
     drop(vault);
@@ -51,12 +56,12 @@ pub async fn render_note(
     let entry = match vault.notes.get(&path) {
         Some(e) => e.clone(),
         None => {
-            let title = path.split('/').last().unwrap_or(&path);
-            match vault.find_by_title(title) {
+            // Same resolution as rendered wikilinks (e.g. old links, other casing).
+            match vault.resolve_note(&path, None) {
                 Some(e) => {
-                    let slug = e.slug.clone();
+                    let href = e.slug.split('/').map(urlencoding::encode).collect::<Vec<_>>().join("/");
                     drop(vault);
-                    return Redirect::to(&format!("/note/{}", slug)).into_response();
+                    return Redirect::to(&format!("/note/{href}")).into_response();
                 }
                 None => {
                     drop(vault);
@@ -135,20 +140,30 @@ async fn render_markdown(
     let content = tokio::fs::read_to_string(&path).await.unwrap_or_default();
     let vault = state.vault.read().await;
     let sees_all = current_user.is_admin || current_user.sees_all;
-    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, sees_all);
+    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, sees_all, &slug);
     drop(vault);
 
     let page_title = if parsed.title.is_empty() { fallback_title } else { parsed.title.clone() };
 
     let vault = state.vault.read().await;
+    // Same order as in the file (the stored map is unordered).
+    let key_pos = |key: &str| content.find(&format!("\n{key}:")).unwrap_or(usize::MAX);
     let frontmatter: Vec<serde_json::Value> = vault.notes.get(&slug)
-        .map(|n| n.frontmatter.iter()
-            .filter(|(k, _)| {
-                let lk = k.to_lowercase();
-                lk != "banner" && !lk.starts_with("banner_")
-            })
-            .map(|(k, v)| serde_json::json!({"key": k, "value": v}))
-            .collect())
+        .map(|n| {
+            let mut fields: Vec<_> = n.frontmatter.iter()
+                .filter(|(k, _)| {
+                    let lk = k.to_lowercase();
+                    lk != "banner" && !lk.starts_with("banner_")
+                })
+                .collect();
+            fields.sort_by_key(|(k, _)| key_pos(k));
+            fields.into_iter()
+                .map(|(k, v)| serde_json::json!({
+                    "key": k,
+                    "html": crate::parser::markdown::render_meta_value(v, &vault, &slug),
+                }))
+                .collect()
+        })
         .unwrap_or_default();
 
     // Extract banner image URL and vertical position from frontmatter
@@ -193,6 +208,7 @@ async fn render_markdown(
     ctx.insert("can_edit_meta", &can_edit_meta);
     ctx.insert("banner_url", &banner_url);
     ctx.insert("banner_y", &banner_y);
+    ctx.insert("export_available", &true);
 
     Html(state.tera.render("note.html", &ctx).unwrap_or_else(|e| format!("<pre>Template error: {e}</pre>")))
 }

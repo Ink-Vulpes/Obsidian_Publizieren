@@ -181,6 +181,7 @@ impl MutationRoot {
             sees_all: input.sees_all,
             can_propose: input.can_propose,
             can_use_mcp: input.can_use_mcp,
+            can_download: input.can_download,
         };
         crate::db::upsert_permissions(&state.db, &perms).await
             .map_err(|e| async_graphql::Error::new(e.to_string()))?;

@@ -169,7 +169,10 @@ pub struct NoteEntry {
     pub slug: String,
     pub kind: NoteKind,
     pub tags: Vec<String>,
+    /// Wikilink targets as written in the note (e.g. "Ordner/Notiz").
     pub links_to: Vec<String>,
+    /// Slugs of the notes those links resolve to (see `Vault::resolve_note`).
+    pub link_slugs: Vec<String>,
     /// true when publish_field is empty (no filter) or when the note's frontmatter
     /// has publish_field: true.
     pub is_published: bool,
@@ -195,10 +198,37 @@ pub struct Vault {
     pub root: PathBuf,
     pub notes: HashMap<String, NoteEntry>,
     pub backlinks: HashMap<String, Vec<String>>,
-    pub title_to_slug: HashMap<String, String>,
+    /// title.lowercase() → all slugs with that note name, shallowest path first.
+    notes_by_name: HashMap<String, Vec<String>>,
+    /// slug.lowercase() → slug, for case-insensitive path links.
+    slug_index: HashMap<String, String>,
     pub search_index: HashMap<String, String>,
     /// filename.lowercase() → vault-relative path (e.g. "doc.pdf" → "04 Anderes/doc.pdf")
     pub asset_paths: HashMap<String, String>,
+    /// vault-relative path.lowercase() → vault-relative path
+    asset_by_path: HashMap<String, String>,
+}
+
+/// Extensions Obsidian allows to be omitted or written in a wikilink to a note.
+const NOTE_LINK_EXTS: &[&str] = &[".md", ".canvas", ".base", ".excalidraw"];
+
+/// Resolves `.` and `..` segments; `None` if the path climbs above the vault root.
+fn normalize_link_path(path: &str) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in path.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            s => parts.push(s),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+fn parent_folder(slug: &str) -> &str {
+    slug.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
 impl Vault {
@@ -211,9 +241,10 @@ impl Vault {
         }
 
         let mut notes: HashMap<String, NoteEntry> = HashMap::new();
-        let mut title_to_slug: HashMap<String, String> = HashMap::new();
+        let mut notes_by_name: HashMap<String, Vec<String>> = HashMap::new();
         let mut search_index: HashMap<String, String> = HashMap::new();
         let mut asset_paths: HashMap<String, String> = HashMap::new();
+        let mut asset_by_path: HashMap<String, String> = HashMap::new();
 
         for entry in WalkDir::new(&root)
             .follow_links(true)
@@ -248,6 +279,7 @@ impl Vault {
                     .file_name()
                     .map(|f| f.to_string_lossy().to_lowercase())
                     .unwrap_or_default();
+                asset_by_path.insert(rel_path.to_lowercase(), rel_path.clone());
                 asset_paths.entry(filename).or_insert(rel_path);
                 continue;
             }
@@ -319,7 +351,7 @@ impl Vault {
                 (false, HashMap::new(), vec![])
             };
 
-            title_to_slug.insert(title.to_lowercase(), slug.clone());
+            notes_by_name.entry(title.to_lowercase()).or_default().push(slug.clone());
 
             notes.insert(
                 slug.clone(),
@@ -330,6 +362,7 @@ impl Vault {
                     kind,
                     tags,
                     links_to,
+                    link_slugs: Vec::new(),
                     is_published,
                     frontmatter,
                     required_groups,
@@ -359,30 +392,59 @@ impl Vault {
             }
         }
 
-        let mut backlinks: HashMap<String, Vec<String>> = HashMap::new();
-        let entries: Vec<NoteEntry> = notes.values().cloned().collect();
-        for note in &entries {
-            for link_title in &note.links_to {
-                let target = title_to_slug
-                    .get(&link_title.to_lowercase())
-                    .cloned()
-                    .unwrap_or_else(|| link_title.clone());
-                backlinks
-                    .entry(target)
-                    .or_default()
-                    .push(note.slug.clone());
-            }
+        // Deterministic order for duplicate names: shallowest path first, then alphabetical.
+        for slugs in notes_by_name.values_mut() {
+            slugs.sort_by(|a, b| {
+                (a.matches('/').count(), a.as_str()).cmp(&(b.matches('/').count(), b.as_str()))
+            });
         }
+        let slug_index = notes.keys().map(|s| (s.to_lowercase(), s.clone())).collect();
 
-        tracing::info!("Loaded {} notes and {} assets from vault", notes.len(), asset_paths.len());
-        Ok(Vault {
+        let mut vault = Vault {
             root,
             notes,
-            backlinks,
-            title_to_slug,
+            backlinks: HashMap::new(),
+            notes_by_name,
+            slug_index,
             search_index,
             asset_paths,
-        })
+            asset_by_path,
+        };
+        vault.resolve_all_links();
+
+        tracing::info!("Loaded {} notes and {} assets from vault", vault.notes.len(), vault.asset_paths.len());
+        Ok(vault)
+    }
+
+    /// Fills `link_slugs` and `backlinks` using the same resolution as rendered links.
+    fn resolve_all_links(&mut self) {
+        let resolved: Vec<(String, Vec<String>)> = self
+            .notes
+            .values()
+            .map(|note| {
+                let mut targets: Vec<String> = Vec::new();
+                for link in &note.links_to {
+                    if let Some(t) = self.resolve_note(link, Some(&note.slug)) {
+                        if t.slug != note.slug && !targets.contains(&t.slug) {
+                            targets.push(t.slug.clone());
+                        }
+                    }
+                }
+                (note.slug.clone(), targets)
+            })
+            .collect();
+
+        for (source, targets) in resolved {
+            for target in &targets {
+                self.backlinks.entry(target.clone()).or_default().push(source.clone());
+            }
+            if let Some(note) = self.notes.get_mut(&source) {
+                note.link_slugs = targets;
+            }
+        }
+        for sources in self.backlinks.values_mut() {
+            sources.sort();
+        }
     }
 
     /// Augments `required_groups` for every note by evaluating each group's query.
@@ -407,32 +469,85 @@ impl Vault {
         }
     }
 
+    /// Note by name (file name without extension); with duplicates the shallowest path wins.
     pub fn find_by_title(&self, title: &str) -> Option<&NoteEntry> {
-        let slug = self.title_to_slug.get(&title.to_lowercase())?;
+        let slug = self.notes_by_name.get(&title.to_lowercase())?.first()?;
         self.notes.get(slug)
     }
 
-    pub fn resolve_link(&self, title: &str) -> Option<String> {
-        // Asset files (PDF, images, …) → /vault-assets/
-        let ext = std::path::Path::new(title)
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("");
-        if is_asset_ext(ext) {
-            return self.resolve_asset(title);
+    /// Resolves a wikilink target like Obsidian does. `source` is the slug of the
+    /// linking note (for relative paths and to prefer notes in its own folder).
+    ///
+    /// Order: exact vault path → path relative to the source note → note name.
+    /// For the name step a folder in the link only ranks candidates, so a link
+    /// whose folder is outdated still finds a note of that name.
+    pub fn resolve_note(&self, target: &str, source: Option<&str>) -> Option<&NoteEntry> {
+        // `\` comes from aliases in tables: [[Note\|Alias]]
+        let target = target.trim().trim_end_matches('\\').trim().trim_start_matches('/');
+        if target.is_empty() {
+            return None;
         }
-        // Regular notes → /note/
-        let slug = self.title_to_slug.get(&title.to_lowercase())?;
-        Some(format!("/note/{}", slug))
+
+        if let Some(n) = normalize_link_path(target).and_then(|p| self.note_at_path(&p)) {
+            return Some(n);
+        }
+        if let Some(dir) = source.map(parent_folder).filter(|d| !d.is_empty()) {
+            if let Some(n) =
+                normalize_link_path(&format!("{dir}/{target}")).and_then(|p| self.note_at_path(&p))
+            {
+                return Some(n);
+            }
+        }
+
+        let (folder_hint, name) = match target.rsplit_once('/') {
+            Some((folder, name)) => (Some(folder), name),
+            None => (None, target),
+        };
+        let name = name.to_lowercase();
+        let candidates = self.notes_by_name.get(&name).or_else(|| {
+            let stripped = NOTE_LINK_EXTS.iter().find_map(|ext| name.strip_suffix(ext))?;
+            self.notes_by_name.get(stripped)
+        })?;
+
+        let hint = folder_hint
+            .map(|f| f.split('/').filter(|s| !matches!(*s, "" | "." | "..")).collect::<Vec<_>>().join("/").to_lowercase())
+            .filter(|h| !h.is_empty());
+        let source_dir = source.map(parent_folder);
+        candidates
+            .iter()
+            .filter_map(|slug| self.notes.get(slug))
+            // `min_by_key` keeps the first of equal keys, so the shallowest-first order breaks ties.
+            .min_by_key(|n| {
+                let dir = parent_folder(&n.slug).to_lowercase();
+                let hint_miss = hint.as_ref().is_some_and(|h| dir != *h && !dir.ends_with(&format!("/{h}")));
+                let other_folder = source_dir.is_some_and(|d| parent_folder(&n.slug) != d);
+                (hint_miss, other_folder)
+            })
     }
 
-    /// Resolve an asset filename to its /vault-assets/ URL.
+    fn note_at_path(&self, path: &str) -> Option<&NoteEntry> {
+        let path = path.to_lowercase();
+        let slug = self.slug_index.get(&path).or_else(|| {
+            let stripped = NOTE_LINK_EXTS.iter().find_map(|ext| path.strip_suffix(ext))?;
+            self.slug_index.get(stripped)
+        })?;
+        self.notes.get(slug)
+    }
+
+    /// Resolve an asset (by vault path, else by file name) to its /vault-assets/ URL.
     pub fn resolve_asset(&self, name: &str) -> Option<String> {
-        let key = std::path::Path::new(name)
-            .file_name()?
-            .to_string_lossy()
-            .to_lowercase();
-        let rel = self.asset_paths.get(&key)?;
+        let by_path = normalize_link_path(name.trim())
+            .and_then(|p| self.asset_by_path.get(&p.to_lowercase()));
+        let rel = match by_path {
+            Some(rel) => rel,
+            None => {
+                let key = std::path::Path::new(name.trim())
+                    .file_name()?
+                    .to_string_lossy()
+                    .to_lowercase();
+                self.asset_paths.get(&key)?
+            }
+        };
         Some(format!(
             "/vault-assets/{}",
             rel.split('/').map(urlencoding::encode).collect::<Vec<_>>().join("/")
@@ -563,4 +678,60 @@ fn strip_markdown(content: &str) -> String {
     let s = re_html.replace_all(&s, "");
     let s = re_ws.replace_all(&s, " ");
     s.trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn vault_with(files: &[(&str, &str)]) -> (Vault, PathBuf) {
+        let root = std::env::temp_dir().join(format!("vault-test-{}", uuid::Uuid::new_v4()));
+        for (path, content) in files {
+            let p = root.join(path);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, content).unwrap();
+        }
+        (Vault::load(root.to_str().unwrap(), "", "group").unwrap(), root)
+    }
+
+    fn resolve(v: &Vault, target: &str, source: Option<&str>) -> Option<String> {
+        v.resolve_note(target, source).map(|n| n.slug.clone())
+    }
+
+    #[test]
+    fn resolves_paths_names_and_variants() {
+        let (v, root) = vault_with(&[
+            ("index.md", "[[Technologie/Rust]] [[Docker]] [[Gibt es nicht]]"),
+            ("Technologie/Rust.md", "[[Docker]] [[../Projekte/Rust]]"),
+            ("Technologie/Docker.md", ""),
+            ("Projekte/Rust.md", ""),
+            ("Projekte/Sub/Plan.md", ""),
+        ]);
+        let some = |s: &str| Some(s.to_string());
+
+        assert_eq!(resolve(&v, "Technologie/Docker", None), some("Technologie/Docker"));
+        assert_eq!(resolve(&v, "technologie/docker", None), some("Technologie/Docker"));
+        assert_eq!(resolve(&v, "Docker.md", None), some("Technologie/Docker"));
+        assert_eq!(resolve(&v, "Technologie/Docker\\", None), some("Technologie/Docker"));
+        assert_eq!(resolve(&v, "./Technologie/Docker", None), some("Technologie/Docker"));
+        assert_eq!(resolve(&v, "../index", Some("Projekte/Rust")), some("index"));
+        assert_eq!(resolve(&v, "Sub/Plan", Some("Projekte/Rust")), some("Projekte/Sub/Plan"));
+        assert_eq!(resolve(&v, "Gibt es nicht", None), None);
+        assert_eq!(resolve(&v, "../../zu weit", Some("Projekte/Rust")), None);
+
+        // Duplicate names: folder in the link, then the linking note's folder, then shallowest/alphabetical.
+        assert_eq!(resolve(&v, "Projekte/Rust", None), some("Projekte/Rust"));
+        assert_eq!(resolve(&v, "Rust", Some("Technologie/Docker")), some("Technologie/Rust"));
+        assert_eq!(resolve(&v, "Rust", Some("Projekte/Sub/Plan")), some("Projekte/Rust"));
+        assert_eq!(resolve(&v, "Rust", None), some("Projekte/Rust"));
+        // Outdated folder still finds the note by name.
+        assert_eq!(resolve(&v, "Archiv/Docker", None), some("Technologie/Docker"));
+
+        // Backlinks use the same resolution.
+        assert_eq!(v.notes["index"].link_slugs, vec!["Technologie/Rust", "Technologie/Docker"]);
+        assert_eq!(v.backlinks["Projekte/Rust"], vec!["Technologie/Rust"]);
+        assert_eq!(v.backlinks["Technologie/Docker"], vec!["Technologie/Rust", "index"]);
+
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

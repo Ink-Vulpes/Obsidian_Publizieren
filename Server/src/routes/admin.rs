@@ -160,6 +160,7 @@ pub struct UpdatePermForm {
     pub sees_all: Option<String>,
     pub can_propose: Option<String>,
     pub can_use_mcp: Option<String>,
+    pub can_download: Option<String>,
     pub folders: Option<String>,
 }
 
@@ -188,6 +189,7 @@ pub async fn update_permissions(
         sees_all: form.sees_all.as_deref() == Some("on"),
         can_propose: form.can_propose.as_deref() == Some("on"),
         can_use_mcp: form.can_use_mcp.as_deref() == Some("on"),
+        can_download: form.can_download.as_deref() == Some("on"),
     };
 
     if let Err(e) = crate::db::upsert_permissions(&state.db, &perms).await {

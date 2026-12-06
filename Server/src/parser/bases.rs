@@ -256,7 +256,12 @@ fn eval_expr(expr: &str, note: &NoteEntry) -> bool {
     // file.hasLink("x")
     if let Some(inner) = expr.strip_prefix("file.hasLink(").and_then(|s| s.strip_suffix(')')) {
         let target = inner.trim().trim_matches('"').trim_matches('\'').to_lowercase();
-        return note.links_to.iter().any(|l| l.to_lowercase() == target);
+        // Match the link as written, or the note it resolves to (by path or name).
+        return note.links_to.iter().any(|l| l.to_lowercase() == target)
+            || note.link_slugs.iter().any(|s| {
+                let s = s.to_lowercase();
+                s == target || s.rsplit('/').next() == Some(target.as_str())
+            });
     }
 
     // property.toString().contains("value") — case-insensitive substring match
