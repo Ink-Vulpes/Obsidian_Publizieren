@@ -222,13 +222,7 @@ impl QueryRoot {
         let source = tokio::fs::read_to_string(vault.root.join(&entry.path)).await
             .map_err(|e| async_graphql::Error::new(e.to_string()))?;
         let html = (entry.kind == crate::vault::NoteKind::Markdown).then(|| {
-            crate::parser::markdown::parse_markdown(
-                &source,
-                &vault,
-                user.is_admin || user.sees_all,
-                &entry.slug,
-            )
-            .html
+            crate::parser::markdown::parse_markdown(&source, &vault, &|n| visible(&n), &entry.slug).html
         });
 
         // Same order as in the file (the stored map is unordered).
@@ -302,18 +296,19 @@ impl QueryRoot {
         tags: Option<Vec<String>>,
         metadata: Option<Vec<MetadataFilterInput>>,
         #[graphql(default = 50)] limit: i32,
+        #[graphql(desc = "Sortierung; ohne Angabe nach Name A → Z.")] sort: Option<SearchSortInput>,
     ) -> Result<Vec<NoteSearchResultGql>> {
         let user = get_user(ctx)?;
         let state = ctx.data::<AppState>()?;
         let vault = state.vault.read().await;
+        let visible = |n: &&crate::vault::NoteEntry| crate::routes::api::note_visible(n, &user, state);
 
         let terms = search_terms(text.as_deref().unwrap_or(""));
         let tags_lc: Option<Vec<String>> = tags.map(|ts| ts.iter().map(|t| t.to_lowercase()).collect());
 
-        let mut results: Vec<NoteSearchResultGql> = vec![];
+        let mut matched: Vec<&crate::vault::NoteEntry> = vec![];
 
-        'outer: for note in vault.notes.values() {
-            if !crate::routes::api::note_visible(note, &user, state) { continue; }
+        'outer: for note in vault.notes.values().filter(visible) {
 
             // Text filter: every term in title or body
             if !terms.is_empty() {
@@ -349,26 +344,54 @@ impl QueryRoot {
                 }
             }
 
-            let excerpt = vault.search_index.get(&note.slug).map(|t| search_excerpt(t, &terms));
+            matched.push(note);
+        }
 
+        // Sort before truncating, otherwise the kept subset depends on hash order.
+        use crate::sorting::{self, SortValue};
+        let by = sort.as_ref().map_or(SearchSortBy::Name, |s| s.by);
+        let descending = sort.as_ref().is_some_and(|s| s.descending);
+        let field = sort.as_ref().and_then(|s| s.field.clone()).filter(|f| !f.trim().is_empty());
+        if by == SearchSortBy::Field && field.is_none() {
+            return Err(async_graphql::Error::new("Sortierung nach Feld braucht `field`"));
+        }
+        // Field type over all visible notes, so it matches what search_facets reports.
+        let kind = field.as_deref().map(|f| {
+            sorting::detect_kind(vault.notes.values().filter(visible).filter_map(|n| sorting::field_value(n, f)))
+        });
+        let sort_value = |n: &crate::vault::NoteEntry| -> Option<SortValue> {
+            match by {
+                SearchSortBy::Name => Some(SortValue::Text(sorting::text_key(&n.title))),
+                SearchSortBy::Created => sorting::created_at(n).map(SortValue::Int),
+                SearchSortBy::Modified => sorting::modified_at(n).map(SortValue::Int),
+                SearchSortBy::Field => sorting::field_sort_value(n, field.as_deref()?, kind?),
+            }
+        };
+        let mut keyed: Vec<(Option<SortValue>, &crate::vault::NoteEntry)> =
+            matched.into_iter().map(|n| (sort_value(n), n)).collect();
+        keyed.sort_by(|(a, na), (b, nb)| {
+            sorting::compare(a, b, descending)
+                .then_with(|| sorting::text_key(&na.title).cmp(&sorting::text_key(&nb.title)))
+                .then_with(|| na.slug.cmp(&nb.slug))
+        });
+        keyed.truncate(limit.clamp(1, 500) as usize);
+
+        let rfc3339 = |ts: i64| chrono::DateTime::from_timestamp(ts, 0).map(|d| d.to_rfc3339());
+        Ok(keyed.into_iter().map(|(_, note)| {
             let mut fm: Vec<FrontmatterEntryGql> = note.frontmatter.iter()
                 .map(|(k, v)| FrontmatterEntryGql { key: k.clone(), value: v.clone() })
                 .collect();
             fm.sort_by(|a, b| a.key.cmp(&b.key));
-
-            results.push(NoteSearchResultGql {
+            NoteSearchResultGql {
                 slug: note.slug.clone(),
                 title: note.title.clone(),
                 tags: note.tags.clone(),
                 frontmatter: fm,
-                excerpt,
-            });
-        }
-
-        // Sort before truncating, otherwise the kept subset depends on hash order.
-        results.sort_by(|a, b| a.slug.cmp(&b.slug));
-        results.truncate(limit.clamp(1, 500) as usize);
-        Ok(results)
+                excerpt: vault.search_index.get(&note.slug).map(|t| search_excerpt(t, &terms)),
+                created: sorting::created_at(note).and_then(rfc3339),
+                modified: sorting::modified_at(note).and_then(rfc3339),
+            }
+        }).collect())
     }
 
     /// Tags und Frontmatter-Felder aller sichtbaren Notizen mit Häufigkeit (für Suchfilter).
@@ -377,21 +400,26 @@ impl QueryRoot {
         let state = ctx.data::<AppState>()?;
         let vault = state.vault.read().await;
         let mut tags: std::collections::BTreeMap<String, i32> = Default::default();
-        let mut keys: std::collections::BTreeMap<String, i32> = Default::default();
+        let mut keys: std::collections::BTreeMap<String, Vec<&str>> = Default::default();
         for note in vault.notes.values().filter(|n| crate::routes::api::note_visible(n, &user, state)) {
             for tag in &note.tags {
                 *tags.entry(tag.clone()).or_default() += 1;
             }
-            for key in note.frontmatter.keys() {
-                *keys.entry(key.clone()).or_default() += 1;
+            for (key, value) in &note.frontmatter {
+                keys.entry(key.clone()).or_default().push(value.as_str());
             }
         }
-        let by_count = |map: std::collections::BTreeMap<String, i32>| {
-            let mut facets: Vec<FacetGql> = map.into_iter().map(|(name, count)| FacetGql { name, count }).collect();
+        let by_count = |mut facets: Vec<FacetGql>| {
             facets.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
             facets
         };
-        Ok(SearchFacetsGql { tags: by_count(tags), metadata_keys: by_count(keys) })
+        let tag_facets = tags.into_iter().map(|(name, count)| FacetGql { name, count, kind: None }).collect();
+        let key_facets = keys.into_iter().map(|(name, values)| FacetGql {
+            name,
+            count: values.len() as i32,
+            kind: Some(crate::sorting::detect_kind(values.into_iter()).as_str().to_string()),
+        }).collect();
+        Ok(SearchFacetsGql { tags: by_count(tag_facets), metadata_keys: by_count(key_facets) })
     }
 }
 

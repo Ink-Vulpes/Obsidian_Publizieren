@@ -288,10 +288,10 @@ export class SyncEngine {
 		switch (action.type) {
 			case 'push': {
 				const data = await this.readLocalFile(action.path);
-				const ok = await this.api.uploadFile(action.path, data);
+				const mtime = await this.getFileMtime(action.path);
+				const ok = await this.api.uploadFile(action.path, data, mtime);
 				if (!ok) throw new Error('Upload fehlgeschlagen');
 				const checksum = await sha256(data);
-				const mtime = await this.getFileMtime(action.path);
 				this.lastSyncState[action.path] = { checksum, size: data.byteLength, mtime };
 				break;
 			}

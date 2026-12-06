@@ -50,7 +50,13 @@ pub struct ParsedNote {
 }
 
 /// `source_slug` is the note being rendered; links are resolved relative to it.
-pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool, source_slug: &str) -> ParsedNote {
+/// `visible` decides which notes embedded bases may list (the reader's rights).
+pub fn parse_markdown(
+    content: &str,
+    vault: &Vault,
+    visible: &dyn Fn(&crate::vault::NoteEntry) -> bool,
+    source_slug: &str,
+) -> ParsedNote {
     let (fm, body) = split_frontmatter(content);
     let frontmatter = parse_frontmatter_map(fm);
 
@@ -66,13 +72,14 @@ pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool, source_slug:
     let tags = crate::vault::extract_tags(content);
 
     // Render dataview and base blocks before other processing
+    let mut slots = HtmlSlots::default();
     let body = &crate::parser::dataview::render_dataview_blocks(body, vault);
-    let body = &crate::parser::bases::render_base_blocks(body, vault, sees_all);
+    let body = &crate::parser::bases::render_base_blocks(body, vault, visible, source_slug, &mut |html| slots.hold(html));
     // Protect math expressions BEFORE comrak so _ * < > are not mangled
     let (body_no_math, math_slots) = protect_math(body);
     let processed = preprocess_highlights(&body_no_math);
     let processed = preprocess_youtube(&processed);
-    let processed = preprocess_embeds(&processed, vault, sees_all, source_slug);
+    let processed = preprocess_embeds(&processed, vault, visible, source_slug, &mut slots);
     let processed = preprocess_wikilinks(&processed, vault, source_slug);
 
     let mut opts = comrak::Options::default();
@@ -88,6 +95,7 @@ pub fn parse_markdown(content: &str, vault: &Vault, sees_all: bool, source_slug:
     let raw_html = restore_math(raw_html, &math_slots);
     let html = postprocess_callouts(&raw_html);
     let (html, toc) = inject_heading_ids(html);
+    let html = slots.restore(html);
 
     ParsedNote {
         title,
@@ -345,7 +353,13 @@ fn preprocess_wikilinks(content: &str, vault: &Vault, source_slug: &str) -> Stri
     result
 }
 
-fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool, source_slug: &str) -> String {
+fn preprocess_embeds(
+    content: &str,
+    vault: &Vault,
+    visible: &dyn Fn(&crate::vault::NoteEntry) -> bool,
+    source_slug: &str,
+    slots: &mut HtmlSlots,
+) -> String {
     EMBED_RE
         .replace_all(content, |caps: &regex::Captures| {
             let raw = caps.get(1).map(|m| m.as_str().trim()).unwrap_or("");
@@ -396,12 +410,12 @@ fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool, source_slug: 
                                     &vault.asset_paths,
                                 );
                                 if let Ok(json) = serde_json::to_string(&data) {
-                                    return format!(
-                                        "\n\n<div class=\"excalidraw-embed\" data-excalidraw='{}' title=\"{}\">\
-                                         <span class=\"excalidraw-loading\">Loading diagram…</span></div>\n\n",
+                                    return slots.hold(format!(
+                                        "<div class=\"excalidraw-embed\" data-excalidraw='{}' title=\"{}\">\
+                                         <span class=\"excalidraw-loading\">Loading diagram…</span></div>",
                                         json.replace('\'', "&#39;"),
                                         html_escape(target)
-                                    );
+                                    ));
                                 }
                             }
                         }
@@ -414,12 +428,12 @@ fn preprocess_embeds(content: &str, vault: &Vault, sees_all: bool, source_slug: 
                 if let Some(entry) = vault.resolve_note(target, Some(source_slug)) {
                     let file_path = vault.root.join(&entry.path);
                     if let Ok(yaml) = std::fs::read_to_string(&file_path) {
-                        let inner = super::bases::render_base(&yaml, vault, sees_all);
-                        return format!(
-                            "\n\n<div class=\"bases-embed\" data-source=\"{}\">{}</div>\n\n",
+                        let inner = super::bases::render_base(&yaml, vault, visible, source_slug);
+                        return slots.hold(format!(
+                            "<div class=\"bases-embed\" data-source=\"{}\">{}</div>",
                             html_escape(target),
                             inner
-                        );
+                        ));
                     }
                 }
             }
@@ -561,6 +575,28 @@ fn html_escape(s: &str) -> String {
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
+}
+
+/// Finished HTML (bases and drawings carry JSON) kept away from the later Markdown
+/// steps, which would otherwise turn `[[…]]`, `==…==` or `$…$` inside it into markup.
+#[derive(Default)]
+struct HtmlSlots(Vec<String>);
+
+impl HtmlSlots {
+    /// Placeholder on its own paragraph; comrak leaves the ASCII token untouched.
+    fn hold(&mut self, html: String) -> String {
+        let i = self.0.len();
+        self.0.push(html);
+        format!("\n\nOBSHTMLSLOT{i}END\n\n")
+    }
+
+    fn restore(&self, mut html: String) -> String {
+        for (i, slot) in self.0.iter().enumerate() {
+            let placeholder = format!("OBSHTMLSLOT{i}END");
+            html = html.replace(&format!("<p>{placeholder}</p>"), slot).replace(&placeholder, slot);
+        }
+        html
+    }
 }
 
 /// Extract `$$...$$` and `$...$` expressions, replace with plain ASCII placeholders

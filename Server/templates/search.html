@@ -1,40 +1,40 @@
 {% extends "base.html" %}
 
 {% block content %}
-<article class="note-article adv-search-page">
+<article class="note-article find-search-page">
   <header class="note-header">
     <h1 class="note-title">Erweiterte Suche</h1>
-    <p class="adv-intro">Durchsucht Titel und Text der Notizen, die Sie sehen dürfen – gefiltert nach Tags und Metadaten.</p>
+    <p class="find-intro">Durchsucht Titel und Text der Notizen, die Sie sehen dürfen – gefiltert nach Tags und Metadaten.</p>
   </header>
 
-  <form id="adv-search" class="adv-form" autocomplete="off">
-    <label class="adv-field">
-      <span class="adv-label">Text</span>
-      <input type="search" id="adv-text" class="adv-input"
+  <form id="find-search" class="find-form" autocomplete="off">
+    <label class="find-field">
+      <span class="find-label">Text</span>
+      <input type="search" id="find-text" class="find-input"
              placeholder='Wörter in Titel oder Text, z. B. Rust "genaue Phrase"'>
     </label>
 
-    <div class="adv-field">
-      <label class="adv-label" for="adv-tag-input">Tags <small>mindestens einer muss passen</small></label>
-      <div class="adv-chips adv-input" id="adv-tags">
-        <input type="text" id="adv-tag-input" list="adv-tag-list" placeholder="Tag eingeben und Enter drücken">
+    <div class="find-field">
+      <label class="find-label" for="find-tag-input">Tags <small>mindestens einer muss passen</small></label>
+      <div class="find-chips find-input" id="find-tags">
+        <input type="text" id="find-tag-input" list="find-tag-list" placeholder="Tag eingeben und Enter drücken">
       </div>
-      <datalist id="adv-tag-list"></datalist>
+      <datalist id="find-tag-list"></datalist>
     </div>
 
-    <div class="adv-field">
-      <span class="adv-label">Metadaten <small>alle Bedingungen müssen passen</small></span>
-      <div id="adv-meta-rows" class="adv-meta-rows"></div>
-      <button type="button" class="adv-add" id="adv-add-meta">
+    <div class="find-field">
+      <span class="find-label">Metadaten <small>alle Bedingungen müssen passen</small></span>
+      <div id="find-meta-rows" class="find-meta-rows"></div>
+      <button type="button" class="find-add" id="find-add-meta">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
         Bedingung hinzufügen
       </button>
-      <datalist id="adv-key-list"></datalist>
+      <datalist id="find-key-list"></datalist>
     </div>
 
-    <div class="adv-actions">
-      <label class="adv-limit">Höchstens
-        <select id="adv-limit">
+    <div class="find-actions">
+      <label class="find-limit">Höchstens
+        <select id="find-limit">
           <option value="25">25</option>
           <option value="50" selected>50</option>
           <option value="100">100</option>
@@ -42,16 +42,38 @@
         </select>
         Treffer
       </label>
-      <button type="button" id="adv-reset" class="adv-btn adv-btn-secondary">Zurücksetzen</button>
-      <button type="submit" class="adv-btn adv-btn-primary">
+      <button type="button" id="find-reset" class="find-btn find-btn-secondary">Zurücksetzen</button>
+      <button type="submit" class="find-btn find-btn-primary">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
         Suchen
       </button>
     </div>
   </form>
 
-  <div id="adv-status" class="adv-status" aria-live="polite"></div>
-  <ol id="adv-results" class="adv-results"></ol>
+  <div class="find-toolbar">
+    <div id="find-status" class="find-status" aria-live="polite"></div>
+    <div class="find-sort">
+      <span id="find-sort-label">Sortieren nach</span>
+      <div class="find-combo" id="find-sort-by">
+        <button type="button" class="find-combo-button" aria-haspopup="listbox" aria-expanded="false"
+                aria-labelledby="find-sort-label find-sort-value">
+          <span class="find-combo-value" id="find-sort-value">Name</span>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="find-combo-popup" hidden>
+          <div class="find-combo-search-wrap">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+            <input type="text" class="find-combo-search" placeholder="Sortierung suchen…" autocomplete="off"
+                   role="combobox" aria-expanded="true" aria-controls="find-sort-options" aria-autocomplete="list"
+                   aria-label="Sortierung suchen">
+          </div>
+          <ul class="find-combo-list" id="find-sort-options" role="listbox" aria-labelledby="find-sort-label"></ul>
+        </div>
+      </div>
+      <select id="find-sort-dir" aria-label="Reihenfolge"></select>
+    </div>
+  </div>
+  <ol id="find-results" class="find-results"></ol>
 </article>
 {% endblock %}
 
@@ -75,7 +97,7 @@
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
     Tipps
   </div>
-  <ul class="adv-tips">
+  <ul class="find-tips">
     <li>Mehrere Wörter: alle müssen vorkommen.</li>
     <li><code>"in Anführungszeichen"</code> sucht die genaue Phrase.</li>
     <li>Klick auf einen Tag oder ein Feld fügt es als Filter hinzu.</li>

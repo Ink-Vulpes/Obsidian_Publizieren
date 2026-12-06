@@ -152,8 +152,8 @@ async fn render_markdown(
 ) -> Html<String> {
     let content = tokio::fs::read_to_string(&path).await.unwrap_or_default();
     let vault = state.vault.read().await;
-    let sees_all = current_user.is_admin || current_user.sees_all;
-    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, sees_all, &slug);
+    let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &current_user, &state);
+    let parsed = crate::parser::markdown::parse_markdown(&content, &vault, &visible, &slug);
     drop(vault);
 
     let page_title = if parsed.title.is_empty() { fallback_title } else { parsed.title.clone() };
@@ -236,10 +236,39 @@ async fn render_canvas(
     state: AppState,
 ) -> Html<String> {
     let content = tokio::fs::read_to_string(&path).await.unwrap_or_default();
-    let canvas_json = match crate::parser::canvas::parse_canvas(&content) {
-        Ok(c) => serde_json::to_string(&c).unwrap_or_else(|_| "{}".to_string()),
-        Err(e) => { tracing::warn!("Canvas parse error for {}: {}", slug, e); "{}".to_string() }
+    let (canvas, parse_failed) = match crate::parser::canvas::parse_canvas(&content) {
+        Ok(c) => (c, false),
+        Err(e) => {
+            tracing::warn!("Canvas parse error for {}: {}", slug, e);
+            (Default::default(), true)
+        }
     };
+    let vault = state.vault.read().await;
+    let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &current_user, &state);
+    let nodes: Vec<serde_json::Value> = canvas.nodes.iter().map(|node| {
+        let mut v = serde_json::to_value(node).unwrap_or_default();
+        match node.node_type.as_str() {
+            "text" => {
+                let md = node.text.as_deref().unwrap_or("");
+                v["html"] = crate::parser::markdown::parse_markdown(md, &vault, &visible, &slug).html.into();
+            }
+            "file" => {
+                v["target"] = canvas_file_target(node.file.as_deref().unwrap_or(""), &vault, &visible, &slug);
+            }
+            "group" => {
+                if let Some(src) = node.background.as_deref().and_then(|b| vault.resolve_asset(b)) {
+                    v["backgroundUrl"] = src.into();
+                }
+            }
+            _ => {}
+        }
+        v
+    }).collect();
+    drop(vault);
+    // `</` would end the script element early.
+    let canvas_json = serde_json::json!({ "nodes": nodes, "edges": canvas.edges, "error": parse_failed })
+        .to_string()
+        .replace("</", "<\\/");
 
     let mut ctx = tera::Context::new();
     ctx.insert("site_title", &state.config.server.site_title);
@@ -251,6 +280,57 @@ async fn render_canvas(
     ctx.insert("current_user", &current_user);
 
     Html(state.tera.render("canvas.html", &ctx).unwrap_or_else(|e| format!("<pre>Template error: {e}</pre>")))
+}
+
+/// What a canvas file card shows: a note's rendered content, an image, another
+/// file as link, or `missing` (also for notes the reader may not see, so the
+/// card reveals nothing beyond the path already written in the canvas).
+fn canvas_file_target(
+    file: &str,
+    vault: &crate::vault::Vault,
+    visible: &dyn Fn(&crate::vault::NoteEntry) -> bool,
+    source_slug: &str,
+) -> serde_json::Value {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    let ext = std::path::Path::new(file)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let href = |slug: &str| format!("/note/{}", slug.split('/').map(urlencoding::encode).collect::<Vec<_>>().join("/"));
+
+    if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "avif" | "bmp") {
+        return match vault.resolve_asset(file) {
+            Some(src) => json!({ "kind": "image", "src": src, "name": name }),
+            None => json!({ "kind": "missing", "name": name }),
+        };
+    }
+    if !ext.is_empty() && !matches!(ext.as_str(), "md" | "canvas" | "base" | "excalidraw") {
+        return match vault.resolve_asset(file) {
+            Some(url) => json!({ "kind": "asset", "href": url, "name": name }),
+            None => json!({ "kind": "missing", "name": name }),
+        };
+    }
+
+    let slug = file.strip_suffix(".md").unwrap_or(file);
+    let note = vault.notes.get(slug).or_else(|| vault.resolve_note(file, Some(source_slug)));
+    match note {
+        Some(n) if visible(n) => {
+            if matches!(n.kind, NoteKind::Base | NoteKind::Excalidraw) {
+                // Same HTML as `![[file]]` in a note; bases.js / excalidraw-embed.js enhance it.
+                let embed = format!("![[{}]]", n.path);
+                let html = crate::parser::markdown::parse_markdown(&embed, vault, visible, &n.slug).html;
+                return json!({ "kind": "embed", "href": href(&n.slug), "title": n.title, "noteKind": n.kind.as_str(), "html": html });
+            }
+            if n.kind != NoteKind::Markdown {
+                return json!({ "kind": "link", "href": href(&n.slug), "title": n.title, "noteKind": n.kind.as_str() });
+            }
+            let content = std::fs::read_to_string(vault.root.join(&n.path)).unwrap_or_default();
+            let html = crate::parser::markdown::parse_markdown(&content, vault, visible, &n.slug).html;
+            json!({ "kind": "note", "href": href(&n.slug), "title": n.title, "html": html })
+        }
+        _ => json!({ "kind": "missing", "name": name }),
+    }
 }
 
 async fn render_excalidraw(
@@ -294,8 +374,8 @@ async fn render_base(
 ) -> Html<String> {
     let yaml = tokio::fs::read_to_string(&path).await.unwrap_or_default();
     let vault = state.vault.read().await;
-    let sees_all = current_user.is_admin || current_user.sees_all;
-    let bases_html = crate::parser::bases::render_base(&yaml, &vault, sees_all);
+    let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &current_user, &state);
+    let bases_html = crate::parser::bases::render_base(&yaml, &vault, &visible, &slug);
     drop(vault);
 
     let ext_meta = crate::external_meta::read(&state.config.server.vault_path);
