@@ -837,23 +837,36 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .backlink-item:hover { color: var(--dark); background: var(--highlight); text-decoration: none; }
 
 /* Metadata panel */
-.metadata-list { display: flex; flex-direction: column; gap: 0.25rem; }
-.metadata-row { display: flex; gap: 0.5rem; font-size: 0.8rem; align-items: baseline; }
+/* Two aligned columns: keys as wide as the longest key (max ~40%), values share one left edge. */
+.metadata-list {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 0.45rem;
+  align-items: baseline;
+}
+.metadata-row { display: contents; }
 .metadata-key {
   color: var(--ctp-overlay2);
-  min-width: 5rem;
   font-weight: 600;
-  flex-shrink: 0;
-  word-break: break-word;
-  font-size: 0.7rem;
+  font-size: 0.68rem;
+  line-height: 1.35;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
 }
-.metadata-value { color: var(--darkgray); word-break: break-word; }
+.metadata-value {
+  color: var(--darkgray);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
 .metadata-value a { color: var(--ctp-blue); text-decoration: none; }
 .metadata-value a:hover { color: var(--secondary); text-decoration: underline; }
-.meta-list-item { display: inline; }
-.meta-list-item + .meta-list-item::before { content: ", "; color: var(--gray); }
+.metadata-value a.internal.broken { color: var(--gray); text-decoration: underline dotted; }
+.meta-list-item { display: block; }
+.meta-list-item + .meta-list-item { margin-top: 0.15rem; }
 
 /* ── Local graph ─────────────────────────────── */
 #local-graph {

@@ -42,7 +42,7 @@
     {% for fm in frontmatter %}
     <div class="metadata-row">
       <span class="metadata-key">{{ fm.key }}</span>
-      <span class="metadata-value">{{ fm.value }}</span>
+      <span class="metadata-value">{{ fm.html | safe }}</span>
     </div>
     {% endfor %}
     {% endif %}

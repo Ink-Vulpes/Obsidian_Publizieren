@@ -146,14 +146,24 @@ async fn render_markdown(
     let page_title = if parsed.title.is_empty() { fallback_title } else { parsed.title.clone() };
 
     let vault = state.vault.read().await;
+    // Same order as in the file (the stored map is unordered).
+    let key_pos = |key: &str| content.find(&format!("\n{key}:")).unwrap_or(usize::MAX);
     let frontmatter: Vec<serde_json::Value> = vault.notes.get(&slug)
-        .map(|n| n.frontmatter.iter()
-            .filter(|(k, _)| {
-                let lk = k.to_lowercase();
-                lk != "banner" && !lk.starts_with("banner_")
-            })
-            .map(|(k, v)| serde_json::json!({"key": k, "value": v}))
-            .collect())
+        .map(|n| {
+            let mut fields: Vec<_> = n.frontmatter.iter()
+                .filter(|(k, _)| {
+                    let lk = k.to_lowercase();
+                    lk != "banner" && !lk.starts_with("banner_")
+                })
+                .collect();
+            fields.sort_by_key(|(k, _)| key_pos(k));
+            fields.into_iter()
+                .map(|(k, v)| serde_json::json!({
+                    "key": k,
+                    "html": crate::parser::markdown::render_meta_value(v, &vault, &slug),
+                }))
+                .collect()
+        })
         .unwrap_or_default();
 
     // Extract banner image URL and vertical position from frontmatter

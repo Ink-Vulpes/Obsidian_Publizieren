@@ -1,75 +1,62 @@
+/* excalidraw-embed.js — renders Excalidraw drawings to SVG: embeds in notes
+   (.excalidraw-embed[data-excalidraw]) and the standalone drawing page
+   (#excalidraw-container + window.__EXCALIDRAW_RAW__). */
 (function () {
-  const embeds = document.querySelectorAll('.excalidraw-embed');
+  // 0.18+ knows the newer fonts (Excalifont = fontFamily 5, Nunito, Lilita One, …)
+  // and inlines the used glyphs into the SVG. It is published as ES module only.
+  const EXCALIDRAW_URL = 'https://esm.sh/@excalidraw/excalidraw@0.18.0';
+  const LZ_STRING_URL = 'https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js';
+
+  const embeds = Array.from(document.querySelectorAll('.excalidraw-embed'));
   const pageContainer = document.getElementById('excalidraw-container');
-  if (!embeds.length && !pageContainer) return;
-
-  // ── Standalone page: watch for any SVG added to #excalidraw-container
-  // and immediately force a white background. This runs regardless of which
-  // code renders the SVG first, so timing races don't matter.
-  if (pageContainer) {
-    function fixSvgBackground(svg) {
-      // Force the background rect (always the first rect in Excalidraw SVGs) to white.
-      const bgRect = svg.querySelector('rect');
-      if (bgRect) bgRect.setAttribute('fill', '#ffffff');
-      // Remove any dark-mode invert filter baked in by exportToSvg.
-      svg.removeAttribute('filter');
-      pageContainer.style.background = '#ffffff';
-      pageContainer.style.alignItems = 'unset';
-      pageContainer.style.justifyContent = 'unset';
-    }
-
-    // Fix any SVG already present (e.g. synchronous render completed before this runs).
-    const existingSvg = pageContainer.querySelector('svg');
-    if (existingSvg) fixSvgBackground(existingSvg);
-
-    // Watch for future SVG insertions (e.g. async render completes after this).
-    const obs = new MutationObserver(function (mutations) {
-      for (const m of mutations) {
-        for (const node of m.addedNodes) {
-          if (node.nodeName === 'svg') { fixSvgBackground(node); return; }
-          if (node.nodeType === 1) {
-            const svg = node.querySelector('svg');
-            if (svg) { fixSvgBackground(svg); return; }
-          }
-        }
-      }
-    });
-    obs.observe(pageContainer, { childList: true, subtree: false });
-  }
+  const pageData = pageContainer ? window.__EXCALIDRAW_RAW__ : null;
+  if (!embeds.length && !pageData) return;
 
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
       if (document.querySelector('script[src="' + src + '"]')) { resolve(); return; }
-      var s = document.createElement('script');
+      const s = document.createElement('script');
       s.src = src;
       s.onload = resolve;
-      s.onerror = reject;
+      s.onerror = function () { reject(new Error('Failed to load ' + src)); };
       document.head.appendChild(s);
     });
   }
 
-  // Render a single Excalidraw drawing (elements + optional files) into a container.
-  // Always uses a white background so drawings are readable in dark and light page themes.
-  async function renderToContainer(container, data) {
-    const svg = await ExcalidrawLib.exportToSvg({
+  function showError(container, msg) {
+    container.innerHTML = '';
+    const p = document.createElement('p');
+    p.className = 'excalidraw-error';
+    p.textContent = '⚠️ ' + msg;
+    container.appendChild(p);
+  }
+
+  async function decode(raw) {
+    if (!raw.compressed) return raw;
+    if (typeof LZString === 'undefined') await loadScript(LZ_STRING_URL);
+    const json = LZString.decompressFromBase64(raw.compressed);
+    if (!json) throw new Error('Could not decompress drawing data.');
+    return JSON.parse(json);
+  }
+
+  async function render(lib, container, raw) {
+    const data = await decode(raw);
+    if (!data.elements || !data.elements.length) throw new Error('No drawable elements found.');
+
+    // Always light on white so drawings stay readable in both page themes.
+    // The drawing's own appState is not spread in: it may carry a dark background.
+    const svg = await lib.exportToSvg({
       elements: data.elements,
       appState: {
         exportWithDarkMode: false,
         exportBackground: true,
         viewBackgroundColor: '#ffffff',
         theme: 'light',
-        currentItemFontFamily: 1,
       },
       files: data.files || null,
     });
 
-    // Belt-and-suspenders: force background rect to white in case Excalidraw
-    // baked a dark fill from the drawing's own appState.
-    const bgRect = svg.querySelector('rect');
-    if (bgRect) bgRect.setAttribute('fill', '#ffffff');
-    // Remove any CSS invert filter added for dark mode.
     svg.removeAttribute('filter');
-
     svg.style.width = '100%';
     svg.style.height = 'auto';
     svg.style.maxHeight = '75vh';
@@ -84,67 +71,30 @@
   }
 
   async function renderAll() {
+    let lib;
     try {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js');
-      await loadScript('https://unpkg.com/react@18.3.1/umd/react.production.min.js');
-      await loadScript('https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js');
-      await loadScript('https://unpkg.com/@excalidraw/excalidraw@0.17.6/dist/excalidraw.production.min.js');
+      lib = await import(EXCALIDRAW_URL);
     } catch (e) {
-      const msg = '⚠️ Failed to load Excalidraw library.';
-      embeds.forEach(function (el) { el.textContent = msg; });
-      if (pageContainer) pageContainer.textContent = msg;
+      console.error('Excalidraw library failed to load', e);
+      embeds.forEach(function (el) { showError(el, 'Excalidraw-Bibliothek konnte nicht geladen werden.'); });
+      if (pageData) showError(pageContainer, 'Excalidraw-Bibliothek konnte nicht geladen werden.');
       return;
     }
 
-    // ── Standalone excalidraw page ────────────────────────────────────────────
-    if (pageContainer && window.__EXCALIDRAW_RAW__) {
+    const jobs = embeds.map(function (el) {
+      return { container: el, raw: function () { return JSON.parse(el.getAttribute('data-excalidraw')); } };
+    });
+    if (pageData) jobs.push({ container: pageContainer, raw: function () { return pageData; } });
+
+    for (const job of jobs) {
       try {
-        let data = window.__EXCALIDRAW_RAW__;
-        if (data.compressed) {
-          const json = LZString.decompressFromBase64(data.compressed);
-          if (!json) { pageContainer.textContent = '⚠️ Could not decompress drawing data.'; }
-          else {
-            data = JSON.parse(json);
-            if (data.elements && data.elements.length) {
-              await renderToContainer(pageContainer, data);
-            } else {
-              pageContainer.textContent = '⚠️ No drawable elements found.';
-            }
-          }
-        } else if (data.elements && data.elements.length) {
-          await renderToContainer(pageContainer, data);
-        } else {
-          pageContainer.textContent = '⚠️ No drawable elements found.';
-        }
+        await render(lib, job.container, job.raw());
       } catch (e) {
-        pageContainer.textContent = '⚠️ Render error: ' + e.message;
-        console.error('Excalidraw page render error', e);
+        console.error('Excalidraw render error', e);
+        showError(job.container, e.message);
       }
     }
-
-    // ── Embedded excalidraw blocks (in markdown notes) ────────────────────────
-    for (const embed of embeds) {
-      try {
-        const raw = JSON.parse(embed.getAttribute('data-excalidraw'));
-        let data = raw;
-
-        if (raw.compressed) {
-          const json = LZString.decompressFromBase64(raw.compressed);
-          if (!json) { embed.textContent = '⚠️ Could not decompress diagram.'; continue; }
-          data = JSON.parse(json);
-        }
-
-        if (!data.elements || !data.elements.length) {
-          embed.textContent = '⚠️ No drawable elements found.';
-          continue;
-        }
-
-        await renderToContainer(embed, data);
-      } catch (e) {
-        embed.textContent = '⚠️ Render error: ' + e.message;
-        console.error('Excalidraw embed error', e);
-      }
-    }
+    document.documentElement.dataset.excalidrawReady = '1';
   }
 
   if (document.readyState === 'loading') {

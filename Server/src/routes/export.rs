@@ -24,6 +24,15 @@ use crate::{
 
 const EXPORT_CSS: &str = include_str!("../../templates/export.css");
 const MATH_FILTER: &str = include_str!("../../templates/export-math.lua");
+const PRINT_CSS: &str = include_str!("../../templates/print.css");
+/// Hosts the PDF renderer may reach: web fonts, MathJax and the Excalidraw library.
+const PRINT_HOSTS: &[&str] = &[
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+    "cdn.jsdelivr.net",
+    "esm.sh",
+    "cdnjs.cloudflare.com",
+];
 const CONVERT_TIMEOUT: Duration = Duration::from_secs(90);
 /// Larger files (videos etc.) are linked to the site instead of being embedded.
 const MAX_INLINE_ASSET_BYTES: u64 = 15 * 1024 * 1024;
@@ -43,6 +52,13 @@ static IMAGE_FIGURE_RE: Lazy<Regex> =
 static LEADING_H1_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"(?s)^\s*<h1[^>]*>(.*?)</h1>"#).unwrap());
 static TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<[^>]+>").unwrap());
+static YOUTUBE_IFRAME_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r#"(?s)<iframe src="https://www\.youtube-nocookie\.com/embed/([A-Za-z0-9_-]{11})"[^>]*>\s*</iframe>"#).unwrap()
+});
+/// Active or page-level markup a note may contain; dropped before printing (the CSP blocks it too).
+static UNSAFE_MARKUP_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?is)<script\b.*?</script\s*>|<iframe\b.*?</iframe\s*>|<object\b.*?</object\s*>|<(?:embed|meta|base|link)\b[^>]*>").unwrap()
+});
 
 #[derive(Clone, Copy, PartialEq)]
 enum Format {
@@ -162,7 +178,11 @@ async fn build_export(
             html_document(state, &page, &body, None).into_bytes()
         }
         Format::Zip => build_zip(state, user, page).await?,
-        Format::Pdf | Format::Docx | Format::Odt => {
+        Format::Pdf => {
+            let body = rewrite(&page.html, state, user, &mut Target::Standalone).await;
+            print_pdf(&print_document(&page, &body).await?).await?
+        }
+        Format::Docx | Format::Odt => {
             let body = rewrite(&page.html, state, user, &mut Target::Standalone).await;
             convert(&pandoc_input(&page, &body), &page.title, format).await?
         }
@@ -450,7 +470,118 @@ async fn build_zip(state: &AppState, user: &CurrentUser, main: Page) -> anyhow::
     Ok(zip.finish()?.into_inner())
 }
 
-// ── Pandoc / Typst conversion ─────────────────────────────────────────────────
+// ── PDF: print the note page with Chrome's headless shell ─────────────────────
+
+/// The note as the site renders it (same stylesheet, light theme, MathJax and
+/// Excalidraw scripts), without sidebars. Only nonce-tagged scripts may run, so
+/// script in note content can neither execute nor navigate the printer.
+async fn print_document(page: &Page, body: &str) -> anyhow::Result<String> {
+    let site_css = tokio::fs::read_to_string("static/css/style.css").await?;
+    let excalidraw_js = tokio::fs::read_to_string("static/js/excalidraw-embed.js").await?;
+    let nonce = uuid::Uuid::new_v4().simple().to_string();
+    let csp = format!(
+        "default-src 'none'; script-src 'nonce-{nonce}' 'strict-dynamic'; \
+         style-src 'unsafe-inline' https://fonts.googleapis.com; \
+         font-src data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://esm.sh; \
+         img-src data: blob:; connect-src https://esm.sh https://cdn.jsdelivr.net; \
+         base-uri 'none'; form-action 'none'"
+    );
+
+    let body = YOUTUBE_IFRAME_RE.replace_all(
+        body,
+        r#"<a href="https://www.youtube.com/watch?v=$1">YouTube: https://www.youtube.com/watch?v=$1</a>"#,
+    );
+    let body = UNSAFE_MARKUP_RE.replace_all(&body, "");
+    let tags: String = page
+        .tags
+        .iter()
+        .map(|t| format!(r#"<span class="tag">#{}</span>"#, escape_html(t)))
+        .collect();
+
+    Ok(format!(
+        r#"<!DOCTYPE html>
+<html lang="de" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{csp}">
+<title>{title}</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=Source+Code+Pro:wght@400;500&display=block" rel="stylesheet">
+<style>{site_css}</style>
+<style>{print_css}</style>
+<script nonce="{nonce}">MathJax = {{ tex: {{ inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], processEscapes: false }}, options: {{ skipHtmlTags: ['script','noscript','style','textarea','pre','code'] }} }};</script>
+<script nonce="{nonce}" defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js"></script>
+</head>
+<body>
+<main class="center print-page">
+<article class="note-article">
+<header class="note-header">
+<h1 class="note-title">{title}</h1>
+{tags_block}
+</header>
+<div class="note-content markdown-body">
+{body}
+</div>
+</article>
+</main>
+<script nonce="{nonce}">{excalidraw_js}</script>
+</body>
+</html>
+"#,
+        csp = csp,
+        title = escape_html(&page.title),
+        site_css = site_css,
+        print_css = PRINT_CSS,
+        nonce = nonce,
+        tags_block = if tags.is_empty() { String::new() } else { format!(r#"<div class="note-tags">{tags}</div>"#) },
+        body = body,
+        excalidraw_js = excalidraw_js,
+    ))
+}
+
+async fn print_pdf(html: &str) -> anyhow::Result<Vec<u8>> {
+    let dir = TempDir::new()?;
+    tokio::fs::write(dir.0.join("page.html"), html).await?;
+    let page_url = format!("file://{}", dir.0.join("page.html").display());
+    let profile = format!("--user-data-dir={}", dir.0.join("profile").display());
+    let out = format!("--print-to-pdf={}", dir.0.join("out.pdf").display());
+    // Defence in depth next to the CSP: every other host fails DNS resolution.
+    let hosts = format!(
+        "--host-resolver-rules=MAP * ~NOTFOUND, {}",
+        PRINT_HOSTS.iter().map(|h| format!("EXCLUDE {h}")).collect::<Vec<_>>().join(", ")
+    );
+    let home = dir.0.to_string_lossy().to_string();
+    run(
+        &dir.0,
+        "chrome-headless-shell",
+        &[
+            // The container offers no user namespaces for Chrome's sandbox; the page
+            // runs only our own nonce-tagged scripts (see print_document).
+            "--no-sandbox",
+            "--disable-gpu",
+            "--disable-dev-shm-usage",
+            "--disable-extensions",
+            "--disable-background-networking",
+            "--disable-sync",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--hide-scrollbars",
+            "--mute-audio",
+            &profile,
+            &hosts,
+            // Lets MathJax, web fonts and Excalidraw finish before printing.
+            "--virtual-time-budget=20000",
+            "--run-all-compositor-stages-before-draw",
+            "--no-pdf-header-footer",
+            &out,
+            &page_url,
+        ],
+        &[("HOME", home.as_str()), ("XDG_CONFIG_HOME", home.as_str()), ("XDG_CACHE_HOME", home.as_str())],
+    )
+    .await?;
+    Ok(tokio::fs::read(dir.0.join("out.pdf")).await?)
+}
+
+// ── Pandoc conversion (Word, ODT) ─────────────────────────────────────────────
 
 /// Normalises site markup for pandoc: math spans for the Lua filter, and image
 /// figures unwrapped (they have no caption, pandoc would print an empty one).
@@ -494,29 +625,20 @@ async fn convert(html: &str, title: &str, format: Format) -> anyhow::Result<Vec<
         "-M", title_meta.as_str(), "-M", "lang=de",
     ];
 
-    let out = match format {
-        Format::Docx | Format::Odt => {
-            let out = format!("out.{}", format.ext());
-            let mut args = common.to_vec();
-            args.extend(["-t", format.ext(), "-o", out.as_str()]);
-            run(&dir.0, "pandoc", &args).await?;
-            out
-        }
-        Format::Pdf => {
-            let mut args = common.to_vec();
-            args.extend(["-t", "typst", "-s", "--extract-media=media", "-o", "doc.typ"]);
-            run(&dir.0, "pandoc", &args).await?;
-            run(&dir.0, "typst", &["compile", "--root", ".", "doc.typ", "out.pdf"]).await?;
-            "out.pdf".to_string()
-        }
-        _ => anyhow::bail!("{} is not a pandoc format", format.ext()),
-    };
+    if !matches!(format, Format::Docx | Format::Odt) {
+        anyhow::bail!("{} is not a pandoc format", format.ext());
+    }
+    let out = format!("out.{}", format.ext());
+    let mut args = common.to_vec();
+    args.extend(["-t", format.ext(), "-o", out.as_str()]);
+    run(&dir.0, "pandoc", &args, &[]).await?;
     Ok(tokio::fs::read(dir.0.join(out)).await?)
 }
 
-async fn run(cwd: &FsPath, program: &str, args: &[&str]) -> anyhow::Result<()> {
+async fn run(cwd: &FsPath, program: &str, args: &[&str], envs: &[(&str, &str)]) -> anyhow::Result<()> {
     let child = tokio::process::Command::new(program)
         .args(args)
+        .envs(envs.iter().copied())
         .current_dir(cwd)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

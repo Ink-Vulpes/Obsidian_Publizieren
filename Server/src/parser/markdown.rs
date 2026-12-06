@@ -188,6 +188,122 @@ fn note_href(slug: &str) -> String {
     format!("/note/{}", path.join("/"))
 }
 
+/// One wikilink as `<a>`. `display` must already be safe for its HTML context.
+fn wikilink_anchor(
+    target: &str,
+    heading: Option<&str>,
+    display: &str,
+    vault: &Vault,
+    source_slug: &str,
+) -> String {
+    let anchor = heading.map(|h| format!("#{}", slugify(h))).unwrap_or_default();
+    let ext = std::path::Path::new(target)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    let is_asset = matches!(
+        ext.to_lowercase().as_str(),
+        "pdf" | "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "avif"
+        | "mp4" | "webm" | "mp3" | "ogg" | "wav"
+        | "zip" | "docx" | "xlsx" | "pptx"
+    );
+
+    // The href and the "broken" flag come from the same lookup, and /note/
+    // routing uses that lookup too, so grey links never open a note.
+    let (href, broken) = if is_asset {
+        match vault.resolve_asset(target) {
+            Some(url) => (url, ""),
+            None => (format!("/vault-assets/{}", urlencoding::encode(target)), " broken"),
+        }
+    } else {
+        match vault.resolve_note(target, Some(source_slug)) {
+            Some(note) => (format!("{}{}", note_href(&note.slug), anchor), ""),
+            None => (
+                format!("/note/{}", urlencoding::encode(target.trim_end_matches('\\'))),
+                " broken",
+            ),
+        }
+    };
+    let extra = if is_asset { r#" target="_blank" rel="noopener""# } else { "" };
+    format!(r#"<a href="{href}" class="internal{broken}"{extra} >{display}</a>"#)
+}
+
+// ── Frontmatter values (metadata panel) ──────────────────────────────────────
+
+static MD_LINK_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"^\[([^\]]*)\]\(([^)\s]+)\)$").unwrap());
+
+/// Renders a frontmatter value as HTML with links resolved like links in the note body.
+/// Lists (`[a, b]`, also block lists flattened by the vault loader) become one span per item.
+pub fn render_meta_value(value: &str, vault: &Vault, source_slug: &str) -> String {
+    let value = value.trim();
+    match meta_list_items(value) {
+        Some(items) => items
+            .iter()
+            .map(|item| {
+                format!(r#"<span class="meta-list-item">{}</span>"#, meta_item_html(item, vault, source_slug))
+            })
+            .collect(),
+        None => meta_item_html(value, vault, source_slug),
+    }
+}
+
+fn whole_wikilink(s: &str) -> Option<regex::Captures<'_>> {
+    WIKILINK_RE.captures(s).filter(|c| c.get(0).is_some_and(|m| m.start() == 0 && m.end() == s.len()))
+}
+
+/// `[a, "b, c", [[X|Y]]]` → ["a", "b, c", "[[X|Y]]"]; `None` if the value is not a list.
+fn meta_list_items(value: &str) -> Option<Vec<String>> {
+    if !(value.starts_with('[') && value.ends_with(']')) || whole_wikilink(value).is_some() {
+        return None;
+    }
+    let inner = &value[1..value.len() - 1];
+    let mut items = Vec::new();
+    let (mut depth, mut quote, mut current) = (0i32, None::<char>, String::new());
+    for ch in inner.chars() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (None, '"' | '\'') if current.trim().is_empty() => quote = Some(ch),
+            (None, '[') => { depth += 1; current.push(ch); }
+            (None, ']') => { depth -= 1; current.push(ch); }
+            (None, ',') if depth == 0 => items.push(std::mem::take(&mut current)),
+            _ => current.push(ch),
+        }
+    }
+    items.push(current);
+    Some(items.into_iter().map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).collect())
+}
+
+fn meta_item_html(item: &str, vault: &Vault, source_slug: &str) -> String {
+    if let Some(c) = whole_wikilink(item) {
+        let target = c.get(1).map_or("", |m| m.as_str().trim());
+        if !target.is_empty() {
+            let heading = c.get(2).map(|m| m.as_str().trim()).filter(|h| !h.is_empty());
+            let alias = c.get(3).map(|m| m.as_str().trim()).filter(|a| !a.is_empty());
+            let display = html_escape(alias.unwrap_or(target.trim_end_matches('\\')));
+            return wikilink_anchor(target, heading, &display, vault, source_slug);
+        }
+    }
+    if let Some(c) = MD_LINK_RE.captures(item) {
+        let url = &c[2];
+        let label = if c[1].trim().is_empty() { url } else { c[1].trim() };
+        if url.starts_with("http://") || url.starts_with("https://") {
+            return format!(
+                r#"<a href="{}" target="_blank" rel="noopener">{}</a>"#,
+                html_escape(url),
+                html_escape(label)
+            );
+        }
+        let target = urlencoding::decode(url).map(|s| s.into_owned()).unwrap_or_else(|_| url.to_string());
+        return wikilink_anchor(&target, None, &html_escape(label), vault, source_slug);
+    }
+    if (item.starts_with("http://") || item.starts_with("https://")) && !item.contains(char::is_whitespace) {
+        let url = html_escape(item);
+        return format!(r#"<a href="{url}" target="_blank" rel="noopener">{url}</a>"#);
+    }
+    // Allow line breaks after path separators like "Abitur/Mathematik/Analysis".
+    html_escape(item).replace('/', "/<wbr>")
+}
+
 fn preprocess_wikilinks(content: &str, vault: &Vault, source_slug: &str) -> String {
     // Protect code blocks and inline code from wikilink substitution
     static CODE_BLOCK_RE: Lazy<Regex> =
@@ -217,42 +333,7 @@ fn preprocess_wikilinks(content: &str, vault: &Vault, source_slug: &str) -> Stri
 
             // `\` before the pipe escapes it inside tables: [[Note\|Alias]]
             let display = alias.unwrap_or_else(|| target.trim_end_matches('\\'));
-
-            // Determine if this is an asset link (PDF, image, …)
-            let ext = std::path::Path::new(target)
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("");
-            let is_asset = matches!(
-                ext.to_lowercase().as_str(),
-                "pdf" | "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "avif"
-                | "mp4" | "webm" | "mp3" | "ogg" | "wav"
-                | "zip" | "docx" | "xlsx" | "pptx"
-            );
-
-            // The href and the "broken" flag come from the same lookup, and /note/
-            // routing uses that lookup too, so grey links never open a note.
-            let (href, broken) = if is_asset {
-                match vault.resolve_asset(target) {
-                    Some(url) => (url, ""),
-                    None => (format!("/vault-assets/{}", urlencoding::encode(target)), " broken"),
-                }
-            } else {
-                match vault.resolve_note(target, Some(source_slug)) {
-                    Some(note) => (format!("{}{}", note_href(&note.slug), anchor), ""),
-                    None => (
-                        format!("/note/{}", urlencoding::encode(target.trim_end_matches('\\'))),
-                        " broken",
-                    ),
-                }
-            };
-
-            let extra = if is_asset { r#" target="_blank" rel="noopener""# } else { "" };
-
-            format!(
-                r#"<a href="{}" class="internal{}"{} >{}</a>"#,
-                href, broken, extra, display
-            )
+            wikilink_anchor(target, heading, display, vault, source_slug)
         })
         .into_owned();
 
