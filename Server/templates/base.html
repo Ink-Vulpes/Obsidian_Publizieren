@@ -107,12 +107,13 @@
 
       <!-- ── MAIN CONTENT ───────────────────────────────── -->
       <main class="center">
-        {# Floating actions: download, error report and change proposal on notes, language on every page. #}
+        {# Floating actions: download and change proposal on notes, language and error report on every page. #}
         {% set on_note = slug is defined and slug and current_user is defined and current_user %}
         {% set can_export = on_note and current_user.can_download and export_available is defined and export_available %}
         {% set can_propose = on_note and current_user.can_propose %}
         {% set can_switch_lang = languages is defined and languages | length > 1 %}
-        {% set can_report = on_note and reports_enabled is defined and reports_enabled %}
+        {# Error reports: on every page for signed-in users, about the note or the page. #}
+        {% set can_report = current_user is defined and current_user and reports_enabled is defined and reports_enabled %}
         {% if can_export or can_propose or can_switch_lang or can_report %}
         <div class="note-actions-anchor">
           <div class="note-actions" role="toolbar" aria-label="{{ tr.actions.toolbar }}">
@@ -254,6 +255,7 @@
   <script src="/static/js/graph.js" defer></script>
   <script src="/static/js/excalidraw-embed.js" defer></script>
   <script src="/static/js/bases.js" defer></script>
+  <script src="/static/js/dataviewjs.js" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

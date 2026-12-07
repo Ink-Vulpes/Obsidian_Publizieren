@@ -237,7 +237,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   })();
 
-  // ── Report an error (dialog, mailed by POST /api/report) ───────────────────
+  // ── Report an error on any page (dialog, mailed by POST /api/report) ───────
   (function initReportDialog() {
     const btn = document.getElementById('report-btn');
     const dialog = document.getElementById('report-dialog');
@@ -273,6 +273,9 @@ document.addEventListener('DOMContentLoaded', function () {
       if (kind && !form.message.value && document.querySelector('.translation-banner.translation-done')) {
         form.kind.value = 'translation';
       }
+      // Pages without their own title (e.g. MCP setup) name the browser tab title.
+      const subject = document.getElementById('report-subject');
+      if (subject && !subject.textContent.trim()) subject.textContent = document.title;
       dialog.showModal();
       form.message.focus();
     });
@@ -301,6 +304,8 @@ document.addEventListener('DOMContentLoaded', function () {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             slug: dialog.dataset.slug,
+            page: location.pathname + location.search,
+            title: document.getElementById('report-subject').textContent.trim(),
             kind: form.kind.value,
             quote: form.quote.value,
             message: form.message.value,

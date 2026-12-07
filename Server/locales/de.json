@@ -205,7 +205,9 @@
     "button": "Fehler melden",
     "title": "Fehler melden",
     "intro": "Ist Ihnen in dieser Notiz ein Fehler aufgefallen? Beschreiben Sie ihn kurz – die Meldung wird per E-Mail an den Betreiber gesendet.",
+    "intro_page": "Ist Ihnen auf dieser Seite ein Fehler aufgefallen? Beschreiben Sie ihn kurz – die Meldung wird per E-Mail an den Betreiber gesendet.",
     "note_label": "Notiz",
+    "page_label": "Seite",
     "kind_label": "Art des Fehlers",
     "kind_content": "Inhaltlicher Fehler",
     "kind_translation": "Übersetzungsfehler",
@@ -222,7 +224,9 @@
     "submit": "Meldung senden",
     "mail_subject": "[{site}] Fehlermeldung: {title}",
     "mail_intro": "{user} hat einen Fehler in einer Notiz gemeldet.",
+    "mail_intro_page": "{user} hat einen Fehler auf einer Seite gemeldet.",
     "mail_note": "Notiz",
+    "mail_page": "Seite",
     "mail_url": "Link",
     "mail_kind": "Art",
     "mail_language": "Angezeigte Sprache",
@@ -233,6 +237,7 @@
     "mail_message": "Beschreibung",
     "error_disabled": "Fehlermeldungen sind auf diesem Server nicht eingerichtet.",
     "error_note": "Die Notiz wurde nicht gefunden.",
+    "error_page": "Die Seite konnte nicht zugeordnet werden.",
     "error_message": "Bitte beschreiben Sie den Fehler.",
     "error_contact": "Die E-Mail-Adresse ist ungültig.",
     "error_limit": "Sie haben in der letzten Stunde bereits viele Meldungen gesendet. Bitte versuchen Sie es später noch einmal.",
@@ -540,6 +545,13 @@
     "report_failed": "Die Meldung konnte nicht gesendet werden.",
     "op_and": "UND",
     "op_or": "ODER",
-    "op_toggle": "Verknüpfung mit dem vorherigen Eintrag: {op} – klicken für {other}"
+    "op_toggle": "Verknüpfung mit dem vorherigen Eintrag: {op} – klicken für {other}",
+    "dvjs_loading": "DataviewJS wird ausgeführt …",
+    "dvjs_error": "DataviewJS-Fehler:",
+    "dvjs_index_failed": "Die Notizdaten konnten nicht geladen werden (HTTP {status}).",
+    "dvjs_luxon_failed": "Die Datumsbibliothek (Luxon) konnte nicht geladen werden.",
+    "dvjs_bad_source": "Ungültige Quelle für dv.pages(): {source}",
+    "dvjs_view_missing": "dv.view: Skript „{path}“ nicht gefunden.",
+    "dvjs_unsupported": "{name} wird auf dieser Seite nicht unterstützt."
   }
 }

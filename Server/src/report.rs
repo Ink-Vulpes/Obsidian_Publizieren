@@ -22,8 +22,10 @@ pub struct Report {
     pub message: String,
     pub quote: String,
     pub contact: Option<Mailbox>,
-    pub note_title: String,
-    pub note_path: String,
+    /// Note or page title.
+    pub title: String,
+    /// Vault path when the report is about a note.
+    pub note_path: Option<String>,
     pub url: String,
     pub username: String,
     pub language: String,
@@ -125,14 +127,18 @@ impl Reporter {
 
         let subject = t("mail_subject")
             .replace("{site}", &self.site_title)
-            .replace("{title}", &report.note_title);
+            .replace("{title}", &report.title);
         let mut body = String::new();
-        body.push_str(&t("mail_intro").replace("{user}", &report.username));
+        let intro = if report.note_path.is_some() { "mail_intro" } else { "mail_intro_page" };
+        body.push_str(&t(intro).replace("{user}", &report.username));
         body.push_str("\n\n");
         let mut line = |label: &str, value: &str| {
             body.push_str(&format!("{}: {}\n", t(label), value));
         };
-        line("mail_note", &format!("{} ({})", report.note_title, report.note_path));
+        match &report.note_path {
+            Some(path) => line("mail_note", &format!("{} ({path})", report.title)),
+            None => line("mail_page", &report.title),
+        }
         line("mail_url", &report.url);
         line("mail_kind", &t(&format!("kind_{}", report.kind)));
         line("mail_language", &crate::i18n::language_name(&report.language));
