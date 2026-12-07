@@ -114,10 +114,10 @@
     "text": "Text",
     "text_placeholder": "Wörter in Titel oder Text, z. B. Rust \"genaue Phrase\"",
     "tags": "Tags",
-    "tags_hint": "mindestens einer muss passen",
+    "tags_hint": "standardmäßig ODER – Klick auf ODER/UND wechselt",
     "tag_placeholder": "Tag eingeben und Enter drücken",
     "metadata": "Metadaten",
-    "metadata_hint": "alle Bedingungen müssen passen",
+    "metadata_hint": "standardmäßig UND – Klick auf UND/ODER wechselt",
     "add_condition": "Bedingung hinzufügen",
     "limit_before": "Höchstens",
     "limit_after": "Treffer",
@@ -132,6 +132,7 @@
     "tips": "Tipps",
     "tip_words": "Mehrere Wörter: alle müssen vorkommen.",
     "tip_phrase": "<code>\"in Anführungszeichen\"</code> sucht die genaue Phrase.",
+    "tip_logic": "UND wird vor ODER ausgewertet: <code>a UND b ODER c</code> bedeutet (a UND b) ODER c.",
     "tip_click": "Klick auf einen Tag oder ein Feld fügt es als Filter hinzu.",
     "tip_empty": "Metadaten ohne Wert: das Feld muss nur vorhanden sein.",
     "tip_share": "Die Adresse dieser Seite enthält die Suche – sie lässt sich teilen."
@@ -536,6 +537,9 @@
     "open_item": "{name} öffnen",
     "report_sending": "Wird gesendet …",
     "report_sent": "Vielen Dank! Ihre Meldung wurde gesendet.",
-    "report_failed": "Die Meldung konnte nicht gesendet werden."
+    "report_failed": "Die Meldung konnte nicht gesendet werden.",
+    "op_and": "UND",
+    "op_or": "ODER",
+    "op_toggle": "Verknüpfung mit dem vorherigen Eintrag: {op} – klicken für {other}"
   }
 }

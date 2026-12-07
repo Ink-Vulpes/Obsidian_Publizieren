@@ -300,7 +300,7 @@ The plugin and the admin pages talk to the server through GraphQL. Authenticate 
 |---------|---|
 | `me`, `users`, `groups`, `settings` | Current user, user list, groups with members and query, server settings |
 | `note_list`, `file_tree`, `note(slug)` | Visible notes, explorer tree, a note with HTML, links, backlinks, frontmatter (source with download/MCP right) |
-| `search_notes(text, tags, metadata, limit, sort)`, `search_facets` | Advanced search and the available tags/fields |
+| `search_notes(text, tags, tag_ops, metadata, metadata_ops, limit, sort)`, `search_facets` | Advanced search and the available tags/fields; `tag_ops` / `metadata_ops` give `AND` or `OR` between each entry and the previous one (defaults: tags `OR`, metadata `AND`; AND binds stronger) |
 | `file_manifest` | Path + SHA-256 of every vault file (sync, upload right) |
 | `proposals`, `all_note_meta`, `api_tokens` | Pending proposals, server-side metadata, own API tokens |
 

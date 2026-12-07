@@ -1271,7 +1271,29 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .find-chip button:hover { background: var(--ctp-surface0); }
 .find-chip svg { width: 12px; height: 12px; }
 
-.find-meta-rows { display: flex; flex-direction: column; gap: 0.45rem; }
+.find-meta-rows { display: flex; flex-direction: column; gap: 0.3rem; }
+.find-meta-item { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; }
+.find-meta-item > .find-meta-row { align-self: stretch; }
+.find-meta-item:first-child > .find-op { display: none; }
+
+/* AND / OR between two search entries; click switches */
+.find-op {
+  padding: 0.05rem 0.5rem;
+  border: 1px dashed var(--ctp-surface2);
+  border-radius: 999px;
+  background: none;
+  color: var(--darkgray);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+.find-op:hover { border-style: solid; color: var(--dark); background: var(--ctp-surface0); }
+.find-op.is-and { border-style: solid; border-color: var(--secondary); color: var(--secondary); }
+.find-op:focus-visible { outline: 2px solid var(--secondary); outline-offset: 1px; }
+.find-meta-item > .find-op { margin-left: 0.6rem; }
 .find-meta-rows:empty { display: none; }
 .find-meta-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 0.45rem; align-items: center; }
 .find-meta-remove {

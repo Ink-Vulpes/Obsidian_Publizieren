@@ -114,10 +114,10 @@
     "text": "Text",
     "text_placeholder": "Words in title or text, e.g. Rust \"exact phrase\"",
     "tags": "Tags",
-    "tags_hint": "at least one must match",
+    "tags_hint": "OR by default – click OR/AND to switch",
     "tag_placeholder": "Type a tag and press Enter",
     "metadata": "Metadata",
-    "metadata_hint": "all conditions must match",
+    "metadata_hint": "AND by default – click AND/OR to switch",
     "add_condition": "Add condition",
     "limit_before": "At most",
     "limit_after": "results",
@@ -132,6 +132,7 @@
     "tips": "Tips",
     "tip_words": "Several words: all of them must occur.",
     "tip_phrase": "<code>\"in quotes\"</code> searches for the exact phrase.",
+    "tip_logic": "AND is evaluated before OR: <code>a AND b OR c</code> means (a AND b) OR c.",
     "tip_click": "Click a tag or field to add it as a filter.",
     "tip_empty": "Metadata without a value: the field only has to exist.",
     "tip_share": "The address of this page contains the search – you can share it."
@@ -536,6 +537,9 @@
     "open_item": "Open {name}",
     "report_sending": "Sending …",
     "report_sent": "Thank you! Your report has been sent.",
-    "report_failed": "The report could not be sent."
+    "report_failed": "The report could not be sent.",
+    "op_and": "AND",
+    "op_or": "OR",
+    "op_toggle": "Connection to the previous entry: {op} – click for {other}"
   }
 }

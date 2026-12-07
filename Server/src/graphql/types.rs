@@ -215,6 +215,14 @@ pub struct SearchSortInput {
     pub descending: bool,
 }
 
+/// Connects a search entry with the one before it. AND binds stronger than OR:
+/// `a AND b OR c` means `(a AND b) OR c`.
+#[derive(Enum, Copy, Clone, Eq, PartialEq, Debug)]
+pub enum LogicOp {
+    And,
+    Or,
+}
+
 #[derive(InputObject)]
 #[graphql(rename_fields = "snake_case")]
 pub struct MetadataFilterInput {
