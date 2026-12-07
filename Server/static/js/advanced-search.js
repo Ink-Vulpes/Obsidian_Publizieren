@@ -1,5 +1,5 @@
 /* advanced-search.js — /search page: full text + tag + metadata filters via GraphQL `search_notes`.
-   The current search is mirrored in the URL (?q=…&tag=…&meta=key=value&limit=…) so it can be shared. */
+   The current search is mirrored in the URL (?q=…&tag=…&tagops=and,or&meta=key=value&metaops=or&limit=…) so it can be shared. */
 (function () {
   const form = document.getElementById('find-search');
   if (!form) return;
@@ -14,8 +14,8 @@
 
   const sortDirSelect = document.getElementById('find-sort-dir');
 
-  const SEARCH_QUERY = `query($text:String,$tags:[String!],$metadata:[MetadataFilterInput!],$limit:Int,$sort:SearchSortInput){
-    search_notes(text:$text,tags:$tags,metadata:$metadata,limit:$limit,sort:$sort){slug title tags excerpt created modified frontmatter{key value}}}`;
+  const SEARCH_QUERY = `query($text:String,$tags:[String!],$metadata:[MetadataFilterInput!],$tagOps:[LogicOp!],$metadataOps:[LogicOp!],$limit:Int,$sort:SearchSortInput){
+    search_notes(text:$text,tags:$tags,metadata:$metadata,tag_ops:$tagOps,metadata_ops:$metadataOps,limit:$limit,sort:$sort){slug title tags excerpt created modified frontmatter{key value}}}`;
   const FACETS_QUERY = '{search_facets{tags{name count} metadata_keys{name count kind}}}';
   const ICON_X = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
 
@@ -28,7 +28,7 @@
   };
   const KIND_LABELS = { date: T('kind_date'), number: T('kind_number'), boolean: T('kind_boolean'), text: T('kind_text') };
 
-  let tags = [];
+  let tags = [];            // [{ name, op }]; op connects a tag with the one before it
   let requestId = 0;
   let debounceTimer = null;
   let sortBy = 'name';      // name | created | modified | field:<key>
@@ -66,13 +66,41 @@
     return '/note/' + slug.split('/').map(encodeURIComponent).join('/');
   }
 
+  // ── AND / OR between entries (AND binds stronger than OR) ──────────────────
+  function normalizeOp(op, fallback) {
+    op = String(op || '').toUpperCase();
+    return op === 'AND' || op === 'OR' ? op : fallback;
+  }
+
+  /** Toggle showing how an entry connects to the one before it; calls onChange with the new op. */
+  function opButton(op, onChange) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'find-op';
+    function show() {
+      const label = T(op === 'AND' ? 'op_and' : 'op_or');
+      const other = T(op === 'AND' ? 'op_or' : 'op_and');
+      btn.textContent = label;
+      btn.classList.toggle('is-and', op === 'AND');
+      btn.setAttribute('aria-label', T('op_toggle', { op: label, other: other }));
+      btn.title = T('op_toggle', { op: label, other: other });
+    }
+    btn.addEventListener('click', function () {
+      op = op === 'AND' ? 'OR' : 'AND';
+      show();
+      onChange(op);
+    });
+    show();
+    return btn;
+  }
+
   // ── Tag chips ──────────────────────────────────────────────────────────────
   function normalizeTag(t) { return t.trim().replace(/^#/, '').trim(); }
 
-  function addTag(raw, search) {
+  function addTag(raw, search, op) {
     const tag = normalizeTag(raw);
-    if (!tag || tags.some(function (t) { return t.toLowerCase() === tag.toLowerCase(); })) return;
-    tags.push(tag);
+    if (!tag || tags.some(function (t) { return t.name.toLowerCase() === tag.toLowerCase(); })) return;
+    tags.push({ name: tag, op: normalizeOp(op, 'OR') });
     renderTags();
     if (search !== false) runSearch();
   }
@@ -84,11 +112,17 @@
   }
 
   function renderTags() {
-    tagBox.querySelectorAll('.find-chip').forEach(function (c) { c.remove(); });
-    tags.forEach(function (tag) {
+    tagBox.querySelectorAll('.find-chip, .find-op').forEach(function (c) { c.remove(); });
+    tags.forEach(function (tag, i) {
+      if (i > 0) {
+        tagBox.insertBefore(opButton(tag.op, function (op) {
+          tag.op = op;
+          runSearch();
+        }), tagInput);
+      }
       const chip = document.createElement('span');
       chip.className = 'find-chip';
-      chip.innerHTML = '#' + esc(tag) + '<button type="button" aria-label="' + esc(T('remove_tag', { tag: tag })) + '">' + ICON_X + '</button>';
+      chip.innerHTML = '#' + esc(tag.name) + '<button type="button" aria-label="' + esc(T('remove_tag', { tag: tag.name })) + '">' + ICON_X + '</button>';
       chip.querySelector('button').addEventListener('click', function () { removeTag(tag); });
       tagBox.insertBefore(chip, tagInput);
     });
@@ -118,7 +152,14 @@
   tagBox.addEventListener('click', function (e) { if (e.target === tagBox) tagInput.focus(); });
 
   // ── Metadata conditions ────────────────────────────────────────────────────
-  function addMetaRow(key, value, focus) {
+  function addMetaRow(key, value, focus, op) {
+    const item = document.createElement('div');
+    item.className = 'find-meta-item';
+    item.dataset.op = normalizeOp(op, 'AND');
+    item.appendChild(opButton(item.dataset.op, function (next) {
+      item.dataset.op = next;
+      runSearch();
+    }));
     const row = document.createElement('div');
     row.className = 'find-meta-row';
     row.innerHTML =
@@ -128,23 +169,25 @@
     row.querySelector('.find-meta-key').value = key || '';
     row.querySelector('.find-meta-value').value = value || '';
     row.querySelector('.find-meta-remove').addEventListener('click', function () {
-      row.remove();
+      item.remove();
       markActiveFacets();
       runSearch();
     });
     row.querySelectorAll('input').forEach(function (input) {
       input.addEventListener('input', scheduleSearch);
     });
-    metaRows.appendChild(row);
+    item.appendChild(row);
+    metaRows.appendChild(item);
     if (focus) row.querySelector(key ? '.find-meta-value' : '.find-meta-key').focus();
     markActiveFacets();
   }
 
   function metaFilters() {
-    return Array.prototype.map.call(metaRows.querySelectorAll('.find-meta-row'), function (row) {
+    return Array.prototype.map.call(metaRows.querySelectorAll('.find-meta-item'), function (item) {
       return {
-        key: row.querySelector('.find-meta-key').value.trim(),
-        value: row.querySelector('.find-meta-value').value.trim(),
+        key: item.querySelector('.find-meta-key').value.trim(),
+        value: item.querySelector('.find-meta-value').value.trim(),
+        op: item.dataset.op,
       };
     }).filter(function (f) { return f.key; });
   }
@@ -392,7 +435,7 @@
   }
 
   function markActiveFacets() {
-    const activeTags = tags.map(function (t) { return t.toLowerCase(); });
+    const activeTags = tags.map(function (t) { return t.name.toLowerCase(); });
     const activeKeys = metaFilters().map(function (f) { return f.key.toLowerCase(); });
     document.querySelectorAll('.facet-item').forEach(function (btn) {
       const list = btn.dataset.kind === 'tag' ? activeTags : activeKeys;
@@ -426,16 +469,26 @@
     }
   }
 
+  /** Connectors for the API and the URL: entry i + 1 → ops[i]. */
+  function opsOf(entries) {
+    return entries.slice(1).map(function (e) { return e.op; });
+  }
+  function opsParam(ops, fallback) {
+    return ops.some(function (o) { return o !== fallback; }) ? ops.join(',').toLowerCase() : null;
+  }
+
   // ── URL state ──────────────────────────────────────────────────────────────
   function readUrl() {
     const p = new URLSearchParams(location.search);
     textInput.value = p.get('q') || '';
     tags = [];
-    p.getAll('tag').forEach(function (t) { addTag(t, false); });
+    const tagOps = (p.get('tagops') || '').split(',');
+    p.getAll('tag').forEach(function (t, i) { addTag(t, false, tagOps[i - 1]); });
     metaRows.innerHTML = '';
-    p.getAll('meta').forEach(function (m) {
-      const i = m.indexOf('=');
-      addMetaRow(i === -1 ? m : m.slice(0, i), i === -1 ? '' : m.slice(i + 1), false);
+    const metaOps = (p.get('metaops') || '').split(',');
+    p.getAll('meta').forEach(function (m, i) {
+      const eq = m.indexOf('=');
+      addMetaRow(eq === -1 ? m : m.slice(0, eq), eq === -1 ? '' : m.slice(eq + 1), false, metaOps[i - 1]);
     });
     const limit = p.get('limit');
     if (limit && limitSelect.querySelector('option[value="' + limit + '"]')) limitSelect.value = limit;
@@ -448,8 +501,12 @@
   function writeUrl(text, metas) {
     const p = new URLSearchParams();
     if (text) p.set('q', text);
-    tags.forEach(function (t) { p.append('tag', t); });
+    tags.forEach(function (t) { p.append('tag', t.name); });
+    const tagOps = opsParam(opsOf(tags), 'OR');
+    if (tagOps) p.set('tagops', tagOps);
     metas.forEach(function (m) { p.append('meta', m.value ? m.key + '=' + m.value : m.key); });
+    const metaOps = opsParam(opsOf(metas), 'AND');
+    if (metaOps) p.set('metaops', metaOps);
     if (limitSelect.value !== '50') p.set('limit', limitSelect.value);
     if (sortBy !== 'name') p.set('sort', sortBy);
     if (effectiveDir() !== DIRECTIONS[sortKind()][0][0]) p.set('dir', effectiveDir());
@@ -487,8 +544,10 @@
     try {
       const data = await graphqlRequest(SEARCH_QUERY, {
         text: text || null,
-        tags: tags.length ? tags : null,
+        tags: tags.length ? tags.map(function (t) { return t.name; }) : null,
+        tagOps: tags.length > 1 ? opsOf(tags) : null,
         metadata: metas.length ? metas.map(function (m) { return { key: m.key, value: m.value || null }; }) : null,
+        metadataOps: metas.length > 1 ? opsOf(metas) : null,
         limit: limit,
         sort: sortVariable(),
       });

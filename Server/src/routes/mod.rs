@@ -5,5 +5,6 @@ pub mod export;
 pub mod mcp;
 pub mod note;
 pub mod proposals;
+pub mod report;
 
 pub mod translate;

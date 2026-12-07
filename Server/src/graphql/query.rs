@@ -30,6 +30,44 @@ fn get_upload_user(ctx: &Context<'_>) -> Result<CurrentUser> {
     Ok(user)
 }
 
+/// Combines per-entry results; `ops[i]` connects entry `i + 1` with entry `i`, missing
+/// connectors are `default`. AND binds stronger than OR, so the entries form OR-groups of
+/// AND-connected entries and one fully true group is enough. No entries match everything.
+fn combine(results: impl IntoIterator<Item = bool>, ops: &[LogicOp], default: LogicOp) -> bool {
+    let mut any_group = false;
+    let mut group = true;
+    for (i, r) in results.into_iter().enumerate() {
+        if i > 0 && ops.get(i - 1).copied().unwrap_or(default) == LogicOp::Or {
+            any_group |= group;
+            group = true;
+        }
+        group &= r;
+    }
+    any_group || group
+}
+
+/// Tag filter of the search; `filter` is lower-cased. Tags are OR-connected by default.
+fn tags_match(note_tags: &[String], filter: &[String], ops: &[LogicOp]) -> bool {
+    let has = |ft: &String| note_tags.iter().any(|t| t.to_lowercase() == *ft);
+    combine(filter.iter().map(has), ops, LogicOp::Or)
+}
+
+/// Metadata filter of the search: a condition holds when the key exists and, if a value
+/// is given, the field contains it (case-insensitive). Conditions are AND-connected by default.
+fn metadata_match(
+    frontmatter: &std::collections::HashMap<String, String>,
+    filters: &[MetadataFilterInput],
+    ops: &[LogicOp],
+) -> bool {
+    let holds = |mf: &MetadataFilterInput| {
+        let key_lc = mf.key.to_lowercase();
+        frontmatter.iter().find(|(k, _)| k.to_lowercase() == key_lc).is_some_and(|(_, v)| {
+            mf.value.as_ref().map_or(true, |expected| v.to_lowercase().contains(&expected.to_lowercase()))
+        })
+    };
+    combine(filters.iter().map(holds), ops, LogicOp::And)
+}
+
 /// Lower-cased search terms; `"quoted text"` stays one term.
 fn search_terms(text: &str) -> Vec<String> {
     let mut terms = Vec::new();
@@ -295,6 +333,10 @@ impl QueryRoot {
         text: Option<String>,
         tags: Option<Vec<String>>,
         metadata: Option<Vec<MetadataFilterInput>>,
+        #[graphql(desc = "Verknüpfung jedes Tags mit dem vorherigen (Länge = Anzahl Tags − 1); fehlende Einträge: OR. AND bindet stärker als OR.")]
+        tag_ops: Option<Vec<LogicOp>>,
+        #[graphql(desc = "Verknüpfung jeder Metadaten-Bedingung mit der vorherigen; fehlende Einträge: AND. AND bindet stärker als OR.")]
+        metadata_ops: Option<Vec<LogicOp>>,
         #[graphql(default = 50)] limit: i32,
         #[graphql(desc = "Sortierung; ohne Angabe nach Name A → Z.")] sort: Option<SearchSortInput>,
     ) -> Result<Vec<NoteSearchResultGql>> {
@@ -308,7 +350,7 @@ impl QueryRoot {
 
         let mut matched: Vec<&crate::vault::NoteEntry> = vec![];
 
-        'outer: for note in vault.notes.values().filter(visible) {
+        for note in vault.notes.values().filter(visible) {
 
             // Text filter: every term in title or body
             if !terms.is_empty() {
@@ -319,28 +361,14 @@ impl QueryRoot {
                 }
             }
 
-            // Tags filter (any match)
             if let Some(filter_tags) = &tags_lc {
-                if !filter_tags.is_empty() {
-                    let note_tags_lc: Vec<String> = note.tags.iter().map(|t| t.to_lowercase()).collect();
-                    if !filter_tags.iter().any(|ft| note_tags_lc.contains(ft)) { continue; }
+                if !tags_match(&note.tags, filter_tags, tag_ops.as_deref().unwrap_or_default()) {
+                    continue;
                 }
             }
-
-            // Metadata filter (ALL must match)
             if let Some(filters) = &metadata {
-                for mf in filters {
-                    let key_lc = mf.key.to_lowercase();
-                    match note.frontmatter.iter().find(|(k, _)| k.to_lowercase() == key_lc) {
-                        None => continue 'outer,
-                        Some((_, v)) => {
-                            if let Some(expected) = &mf.value {
-                                if !v.to_lowercase().contains(&expected.to_lowercase()) {
-                                    continue 'outer;
-                                }
-                            }
-                        }
-                    }
+                if !metadata_match(&note.frontmatter, filters, metadata_ops.as_deref().unwrap_or_default()) {
+                    continue;
                 }
             }
 
@@ -426,6 +454,44 @@ impl QueryRoot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn combine_respects_precedence() {
+        use LogicOp::{And, Or};
+        // a AND b OR c = (a AND b) OR c
+        assert!(combine([false, true, true], &[And, Or], Or));
+        // a OR b AND c = a OR (b AND c)
+        assert!(combine([true, false, false], &[Or, And], Or));
+        assert!(!combine([false, true, false], &[Or, And], Or));
+        // defaults fill missing connectors
+        assert!(combine([false, true], &[], Or));
+        assert!(!combine([false, true], &[], And));
+        assert!(combine(Vec::<bool>::new(), &[], And));
+        assert!(!combine([false], &[], Or));
+    }
+
+    #[test]
+    fn tag_connectors() {
+        use LogicOp::{And, Or};
+        let note = vec!["Rust".to_string(), "Web".to_string()];
+        let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(tags_match(&note, &f(&["rust", "python"]), &[]));
+        assert!(!tags_match(&note, &f(&["rust", "python"]), &[And]));
+        assert!(tags_match(&note, &f(&["rust", "python", "web"]), &[And, Or]));
+        assert!(tags_match(&note, &f(&[]), &[]));
+    }
+
+    #[test]
+    fn metadata_connectors() {
+        use LogicOp::Or;
+        let fm: std::collections::HashMap<String, String> =
+            [("Status".to_string(), "In Arbeit".to_string()), ("autor".to_string(), "Anna".to_string())].into();
+        let c = |k: &str, v: Option<&str>| MetadataFilterInput { key: k.into(), value: v.map(Into::into) };
+        let mixed = [c("status", Some("arbeit")), c("autor", Some("Bernd"))];
+        assert!(!metadata_match(&fm, &mixed, &[]));
+        assert!(metadata_match(&fm, &mixed, &[Or]));
+        assert!(metadata_match(&fm, &[c("STATUS", None), c("autor", Some("ann"))], &[]));
+    }
 
     #[test]
     fn terms_split_words_and_keep_phrases() {
