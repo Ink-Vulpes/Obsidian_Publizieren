@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Registrieren — {{ site_title }}</title>
+  <title>{{ tr.register.title }} — {{ site_title }}</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -33,9 +33,18 @@
     .error-msg { background: rgba(220,50,50,.15); border: 1px solid rgba(220,50,50,.4); border-radius: 6px; padding: .6rem .8rem; color: #e08080; font-size: .88rem; margin-bottom: 1rem; }
     .invalid-msg { background: rgba(220,150,50,.15); border: 1px solid rgba(220,150,50,.4); border-radius: 6px; padding: 1rem; color: #e0a868; font-size: .95rem; }
     .hint { font-size: .78rem; color: #888; margin-top: .25rem; }
+    .auth-lang { position: fixed; top: 1rem; right: 1rem; display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
+    .auth-lang a { color: #a0a0a8; text-decoration: none; font-size: .8rem; padding: .2rem .5rem; border: 1px solid #3d3d3f; border-radius: 999px; }
+    .auth-lang a:hover { color: #ebebec; border-color: #7b97aa; }
+    .auth-lang a.is-current { color: #fff; background: #7b97aa; border-color: #7b97aa; }
   </style>
 </head>
 <body>
+  {% if languages | length > 1 %}
+  <nav class="auth-lang" aria-label="{{ tr.lang.choose }}">
+    {% for l in languages %}<a href="?lang={{ l.code }}{% if next is defined and next %}&amp;next={{ next | urlencode }}{% endif %}" lang="{{ l.code }}" hreflang="{{ l.code }}" title="{{ l.name }}"{% if l.code == lang %} class="is-current" aria-current="true"{% endif %}>{{ l.code | upper }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <div class="login-card">
     <a class="login-logo" href="/login">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
@@ -44,29 +53,29 @@
 
     {% if not valid %}
       <div class="invalid-msg">
-        <strong>Einladungslink ungültig oder abgelaufen.</strong><br>
-        Bitte einen neuen Link vom Administrator anfordern.
+        <strong>{{ tr.register.invalid_title }}</strong><br>
+        {{ tr.register.invalid_text }}
       </div>
     {% else %}
-      <h2>Konto erstellen</h2>
+      <h2>{{ tr.register.heading }}</h2>
       {% if error and error != "" %}<div class="error-msg">{{ error }}</div>{% endif %}
 
       <form method="post" action="/register/{{ token }}">
         <div class="field">
-          <label for="username">Benutzername</label>
+          <label for="username">{{ tr.login.username }}</label>
           <input type="text" id="username" name="username" autofocus autocomplete="username" required minlength="3">
-          <div class="hint">Mindestens 3 Zeichen, kein Leerzeichen.</div>
+          <div class="hint">{{ tr.register.username_hint }}</div>
         </div>
         <div class="field">
-          <label for="password">Passwort</label>
+          <label for="password">{{ tr.login.password }}</label>
           <input type="password" id="password" name="password" autocomplete="new-password" required minlength="8">
-          <div class="hint">Mindestens 8 Zeichen.</div>
+          <div class="hint">{{ tr.register.password_hint }}</div>
         </div>
         <div class="field">
-          <label for="password_confirm">Passwort wiederholen</label>
+          <label for="password_confirm">{{ tr.register.password_repeat }}</label>
           <input type="password" id="password_confirm" name="password_confirm" autocomplete="new-password" required>
         </div>
-        <button type="submit" class="btn-login">Konto erstellen</button>
+        <button type="submit" class="btn-login">{{ tr.register.submit }}</button>
       </form>
     {% endif %}
   </div>

@@ -79,18 +79,18 @@ pub async fn login(
 
     let user = match crate::db::find_user_by_username(&state.db, &form.username).await {
         Ok(Some(u)) => u,
-        _ => return render_login(&state, "Ungültige Anmeldedaten.", next, false),
+        _ => return render_login(&state, &crate::i18n::t("login.invalid"), next, false),
     };
 
     if !crate::auth::verify_password(&form.password, &user.password_hash) {
-        return render_login(&state, "Ungültige Anmeldedaten.", next, false);
+        return render_login(&state, &crate::i18n::t("login.invalid"), next, false);
     }
 
     let token = match make_jwt_for_user(&state, &user).await {
         Ok(t) => t,
         Err(e) => {
             tracing::error!("create_jwt: {}", e);
-            return render_login(&state, "Serverfehler, bitte erneut versuchen.", next, false);
+            return render_login(&state, &crate::i18n::t("login.server_error"), next, false);
         }
     };
 
@@ -235,43 +235,43 @@ pub async fn register(
     Form(form): Form<RegisterForm>,
 ) -> Response {
     if !crate::db::is_invite_valid(&state.db, &token).await.unwrap_or(false) {
-        return render_register(&state, &token, false, "Einladungslink ungültig oder abgelaufen.");
+        return render_register(&state, &token, false, &crate::i18n::t("register.error_invalid_link"));
     }
 
     if form.username.trim().len() < 3 {
-        return render_register(&state, &token, true, "Benutzername muss mindestens 3 Zeichen haben.");
+        return render_register(&state, &token, true, &crate::i18n::t("register.error_username_short"));
     }
     if form.password.len() < 8 {
-        return render_register(&state, &token, true, "Passwort muss mindestens 8 Zeichen haben.");
+        return render_register(&state, &token, true, &crate::i18n::t("register.error_password_short"));
     }
     if form.password != form.password_confirm {
-        return render_register(&state, &token, true, "Passwörter stimmen nicht überein.");
+        return render_register(&state, &token, true, &crate::i18n::t("register.error_mismatch"));
     }
     if crate::db::find_user_by_username(&state.db, form.username.trim())
         .await
         .unwrap_or(None)
         .is_some()
     {
-        return render_register(&state, &token, true, "Benutzername bereits vergeben.");
+        return render_register(&state, &token, true, &crate::i18n::t("register.error_taken"));
     }
 
     let hash = match crate::auth::hash_password(&form.password) {
         Ok(h) => h,
         Err(e) => {
             tracing::error!("hash_password: {}", e);
-            return render_register(&state, &token, true, "Serverfehler.");
+            return render_register(&state, &token, true, &crate::i18n::t("register.error_server"));
         }
     };
 
     if !crate::db::consume_invite(&state.db, &token).await.unwrap_or(false) {
-        return render_register(&state, &token, false, "Einladungslink konnte nicht eingelöst werden.");
+        return render_register(&state, &token, false, &crate::i18n::t("register.error_redeem"));
     }
 
     match crate::db::create_user(&state.db, form.username.trim(), &hash, false).await {
         Ok(_) => Redirect::to("/login?registered=1").into_response(),
         Err(e) => {
             tracing::error!("create_user: {}", e);
-            render_register(&state, &token, true, "Fehler beim Erstellen des Nutzers.")
+            render_register(&state, &token, true, &crate::i18n::t("register.error_create"))
         }
     }
 }

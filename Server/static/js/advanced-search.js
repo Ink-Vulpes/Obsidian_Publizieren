@@ -21,12 +21,12 @@
 
   // Direction choices per value type; the first one is the default.
   const DIRECTIONS = {
-    text:    [['asc', 'A → Z'], ['desc', 'Z → A']],
-    date:    [['desc', 'Neu → alt'], ['asc', 'Alt → neu']],
-    number:  [['asc', 'Aufsteigend (1 → 9)'], ['desc', 'Absteigend (9 → 1)']],
-    boolean: [['desc', 'Ja zuerst'], ['asc', 'Nein zuerst']],
+    text:    [['asc', T('dir_az')], ['desc', T('dir_za')]],
+    date:    [['desc', T('dir_new_old')], ['asc', T('dir_old_new')]],
+    number:  [['asc', T('dir_num_asc')], ['desc', T('dir_num_desc')]],
+    boolean: [['desc', T('dir_yes_first')], ['asc', T('dir_no_first')]],
   };
-  const KIND_LABELS = { date: 'Datum', number: 'Zahl', boolean: 'Ja/Nein', text: 'Text' };
+  const KIND_LABELS = { date: T('kind_date'), number: T('kind_number'), boolean: T('kind_boolean'), text: T('kind_text') };
 
   let tags = [];
   let requestId = 0;
@@ -88,7 +88,7 @@
     tags.forEach(function (tag) {
       const chip = document.createElement('span');
       chip.className = 'find-chip';
-      chip.innerHTML = '#' + esc(tag) + '<button type="button" aria-label="Tag ' + esc(tag) + ' entfernen">' + ICON_X + '</button>';
+      chip.innerHTML = '#' + esc(tag) + '<button type="button" aria-label="' + esc(T('remove_tag', { tag: tag })) + '">' + ICON_X + '</button>';
       chip.querySelector('button').addEventListener('click', function () { removeTag(tag); });
       tagBox.insertBefore(chip, tagInput);
     });
@@ -122,9 +122,9 @@
     const row = document.createElement('div');
     row.className = 'find-meta-row';
     row.innerHTML =
-      '<input type="text" class="find-meta-key" list="find-key-list" placeholder="Feld, z. B. kategorien" aria-label="Metadaten-Feld">' +
-      '<input type="text" class="find-meta-value" placeholder="enthält … (leer = Feld vorhanden)" aria-label="Wert enthält">' +
-      '<button type="button" class="find-meta-remove" aria-label="Bedingung entfernen" title="Bedingung entfernen">' + ICON_X + '</button>';
+      '<input type="text" class="find-meta-key" list="find-key-list" placeholder="' + esc(T('meta_key_placeholder')) + '" aria-label="' + esc(T('meta_key_label')) + '">' +
+      '<input type="text" class="find-meta-value" placeholder="' + esc(T('meta_value_placeholder')) + '" aria-label="' + esc(T('meta_value_label')) + '">' +
+      '<button type="button" class="find-meta-remove" aria-label="' + esc(T('remove_condition')) + '" title="' + esc(T('remove_condition')) + '">' + ICON_X + '</button>';
     row.querySelector('.find-meta-key').value = key || '';
     row.querySelector('.find-meta-value').value = value || '';
     row.querySelector('.find-meta-remove').addEventListener('click', function () {
@@ -211,7 +211,7 @@
       const q = search.value.trim();
       list.innerHTML = '';
       if (!visible.length) {
-        list.innerHTML = '<li class="find-combo-empty" role="presentation">Keine passende Sortierung</li>';
+        list.innerHTML = '<li class="find-combo-empty" role="presentation">' + esc(T('no_sort_match')) + '</li>';
         search.removeAttribute('aria-activedescendant');
         return;
       }
@@ -312,9 +312,9 @@
   }
 
   const BASE_SORT_OPTIONS = [
-    { value: 'name', label: 'Name', group: 'Allgemein' },
-    { value: 'created', label: 'Erstellungsdatum', group: 'Allgemein', badge: 'Datum' },
-    { value: 'modified', label: 'Letzte Bearbeitung', group: 'Allgemein', badge: 'Datum' },
+    { value: 'name', label: T('sort_name'), group: T('group_general') },
+    { value: 'created', label: T('sort_created'), group: T('group_general'), badge: T('kind_date') },
+    { value: 'modified', label: T('sort_modified'), group: T('group_general'), badge: T('kind_date') },
   ];
   let sortFieldOptions = [];
 
@@ -330,7 +330,7 @@
     let fieldOptions = sortFieldOptions;
     if (sortBy.indexOf('field:') === 0 && !fieldOptions.some(function (o) { return o.value === sortBy; })) {
       // From the URL, before the facets have arrived (or a field no visible note has).
-      fieldOptions = fieldOptions.concat([{ value: sortBy, label: sortBy.slice(6), group: 'Metadaten-Felder' }]);
+      fieldOptions = fieldOptions.concat([{ value: sortBy, label: sortBy.slice(6), group: T('group_fields') }]);
     }
     sortCombo.setOptions(BASE_SORT_OPTIONS.concat(fieldOptions));
     sortCombo.setValue(sortBy);
@@ -354,7 +354,7 @@
       .filter(function (k) { return k.name.toLowerCase() !== 'tags'; })
       .sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); })
       .map(function (k) {
-        return { value: 'field:' + k.name, label: k.name, group: 'Metadaten-Felder', badge: KIND_LABELS[k.kind] || 'Text' };
+        return { value: 'field:' + k.name, label: k.name, group: T('group_fields'), badge: KIND_LABELS[k.kind] || T('kind_text') };
       });
     renderSort();
   }
@@ -367,7 +367,7 @@
   function formatDate(iso) {
     if (!iso) return '';
     const d = new Date(iso);
-    return isNaN(d) ? '' : d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return isNaN(d) ? '' : d.toLocaleDateString(window.__LANG__ || 'de', { day: '2-digit', month: '2-digit', year: 'numeric' });
   }
 
   // ── Facets (suggestions + sidebar) ─────────────────────────────────────────
@@ -375,7 +375,7 @@
     const box = document.getElementById(containerId);
     box.innerHTML = '';
     if (!items.length) {
-      box.innerHTML = '<span class="facet-empty">Keine vorhanden</span>';
+      box.innerHTML = '<span class="facet-empty">' + esc(T('none_available')) + '</span>';
       return;
     }
     items.slice(0, 40).forEach(function (f) {
@@ -421,7 +421,7 @@
       }, 'key');
     } catch (e) {
       ['facet-tags', 'facet-keys'].forEach(function (id) {
-        document.getElementById(id).innerHTML = '<span class="facet-empty">Konnte nicht geladen werden</span>';
+        document.getElementById(id).innerHTML = '<span class="facet-empty">' + esc(T('load_failed')) + '</span>';
       });
     }
   }
@@ -478,12 +478,12 @@
 
     if (!text && !tags.length && !metas.length) {
       resultsEl.innerHTML = '';
-      setStatus('Geben Sie einen Suchbegriff ein oder wählen Sie einen Filter.');
+      setStatus(T('enter_query'));
       return;
     }
 
     const id = ++requestId;
-    setStatus('Suche läuft…');
+    setStatus(T('searching'));
     try {
       const data = await graphqlRequest(SEARCH_QUERY, {
         text: text || null,
@@ -497,19 +497,19 @@
     } catch (e) {
       if (id !== requestId) return;
       resultsEl.innerHTML = '';
-      setStatus('Die Suche ist fehlgeschlagen: ' + e.message, true);
+      setStatus(T('search_failed', { msg: e.message }), true);
     }
   }
 
   function renderResults(results, terms, metas, limit) {
     if (!results.length) {
       resultsEl.innerHTML = '';
-      setStatus('Keine Treffer.');
+      setStatus(T('no_hits'));
       return;
     }
     setStatus(results.length >= limit
-      ? 'Die ersten ' + results.length + ' Treffer – für mehr das Limit erhöhen.'
-      : results.length + ' Treffer');
+      ? T('first_hits', { n: results.length })
+      : T('hits', { n: results.length }));
 
     // Show filtered fields and the field used for sorting.
     const filteredKeys = metas.map(function (m) { return m.key.toLowerCase(); });
@@ -517,15 +517,15 @@
     resultsEl.innerHTML = results.map(function (r) {
       const folder = r.slug.indexOf('/') === -1 ? '' : r.slug.slice(0, r.slug.lastIndexOf('/'));
       const dates = [
-        r.created ? 'Erstellt ' + formatDate(r.created) : '',
-        r.modified ? 'Bearbeitet ' + formatDate(r.modified) : '',
+        r.created ? T('created', { date: formatDate(r.created) }) : '',
+        r.modified ? T('modified', { date: formatDate(r.modified) }) : '',
       ].filter(Boolean).join(' · ');
       const meta = r.frontmatter
         .filter(function (f) { return filteredKeys.indexOf(f.key.toLowerCase()) !== -1; })
         .map(function (f) { return '<span><b>' + esc(f.key) + '</b>' + highlight(f.value, metas.filter(function (m) { return m.key.toLowerCase() === f.key.toLowerCase() && m.value; }).map(function (m) { return m.value; })) + '</span>'; })
         .join('');
       const tagButtons = r.tags.map(function (t) {
-        return '<button type="button" class="tag" data-tag="' + esc(t) + '" title="Als Filter hinzufügen">#' + esc(t) + '</button>';
+        return '<button type="button" class="tag" data-tag="' + esc(t) + '" title="' + esc(T('add_as_filter')) + '">#' + esc(t) + '</button>';
       }).join('');
       return '<li class="find-result">' +
         '<a class="find-result-title" href="' + esc(noteHref(r.slug)) + '">' + highlight(r.title, terms) + '</a>' +

@@ -18,6 +18,7 @@ RUN mkdir -p src/bin && \
 COPY src ./src
 COPY templates ./templates
 COPY migrations ./migrations
+COPY locales ./locales
 RUN touch src/main.rs && cargo build --release
 
 # ─── Runtime stage ─────────────────────────────────────────────────────────────

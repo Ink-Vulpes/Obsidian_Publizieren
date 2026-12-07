@@ -1,31 +1,55 @@
 {% extends "admin_layout.html" %}
 
-{% block page_title %}Einstellungen{% endblock %}
+{% block page_title %}{{ tr.admin.tab_settings }}{% endblock %}
 
 {% block content %}
-<h2>Einstellungen</h2>
+<h2>{{ tr.admin.settings_title }}</h2>
 
 <div class="card card-pad" style="max-width:540px;margin-top:1rem">
   <div style="display:grid;gap:1.2rem">
 
     <div>
-      <label style="font-size:.85rem;font-weight:600;display:block;margin-bottom:.35rem">Publish-Feld</label>
-      <input id="s-publish-field" type="text" placeholder="z. B. published" class="input-field" style="width:100%">
-      <p style="margin-top:.25rem">Frontmatter-Key, der für „veröffentlicht" geprüft wird. Leer = kein Filter.</p>
+      <label style="font-size:.85rem;font-weight:600;display:block;margin-bottom:.35rem">{{ tr.admin.publish_field }}</label>
+      <input id="s-publish-field" type="text" placeholder="{{ tr.admin.publish_field_placeholder }}" class="input-field" style="width:100%">
+      <p style="margin-top:.25rem">{{ tr.admin.publish_field_hint }}</p>
     </div>
 
     <div>
-      <label style="font-size:.85rem;font-weight:600;display:block;margin-bottom:.35rem">Gruppen-Feld</label>
-      <input id="s-group-field" type="text" placeholder="z. B. group" class="input-field" style="width:100%">
-      <p style="margin-top:.25rem">Frontmatter-Key für Gruppen-Einschränkungen.</p>
+      <label style="font-size:.85rem;font-weight:600;display:block;margin-bottom:.35rem">{{ tr.admin.group_field }}</label>
+      <input id="s-group-field" type="text" placeholder="{{ tr.admin.group_field_placeholder }}" class="input-field" style="width:100%">
+      <p style="margin-top:.25rem">{{ tr.admin.group_field_hint }}</p>
     </div>
 
     <div style="display:flex;align-items:center;gap:.8rem">
-      <button class="btn btn-primary" onclick="saveSettings()">Einstellungen speichern</button>
+      <button class="btn btn-primary" onclick="saveSettings()">{{ tr.admin.save_settings }}</button>
       <span id="settings-status" style="font-size:.82rem"></span>
     </div>
 
   </div>
+</div>
+
+<h2 style="margin-top:2rem">{{ tr.admin.translation_title }}</h2>
+<p style="max-width:540px">{{ tr.admin.translation_intro | safe }}</p>
+<div class="card card-pad" style="max-width:540px;margin-top:1rem">
+  <table class="kv-table">
+    <tr><th>{{ tr.admin.translation_enabled }}</th>
+        <td>{% if translation.enabled %}<span class="badge badge-admin">{{ tr.admin.translation_on }}</span>{% else %}<span class="badge badge-user">{{ tr.admin.translation_off }}</span>{% endif %}</td></tr>
+    {% if translation.enabled %}
+    <tr><th>{{ tr.admin.translation_server }}</th>
+        <td><code>{{ translation.url }}</code> –
+          {% if translation.reachable %}<span style="color:#6ac47e">{{ tr.admin.translation_reachable }}</span>{% else %}<span style="color:#e06060">{{ tr.admin.translation_unreachable }}</span>{% endif %}</td></tr>
+    <tr><th>{{ tr.admin.translation_source }}</th><td>{{ translation.source }}</td></tr>
+    <tr><th>{{ tr.admin.translation_targets }}</th><td>{{ translation.targets }}</td></tr>
+    <tr><th>{{ tr.admin.translation_cache }}</th>
+        <td>{% if translation.cache_enabled %}{{ tr.admin.translation_cache_entries | replace(from="{n}", to=translation.cache_entries | as_str) | replace(from="{hours}", to=translation.cache_ttl_hours | as_str) }}{% else %}{{ tr.admin.translation_cache_off }}{% endif %}</td></tr>
+    {% endif %}
+  </table>
+  {% if translation.enabled and translation.cache_enabled %}
+  <div style="display:flex;align-items:center;gap:.8rem;margin-top:1rem">
+    <button class="btn btn-secondary" onclick="clearTranslations()">{{ tr.admin.translation_clear }}</button>
+    <span id="translation-status" style="font-size:.82rem"></span>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}
 
@@ -60,9 +84,22 @@ async function saveSettings() {
       'mutation($p:String!,$g:String){update_settings(publish_field:$p,group_field:$g)}',
       { p: g('s-publish-field'), g: g('s-group-field') || null }
     );
-    status.textContent = '✓ Gespeichert';
+    status.textContent = COMMON_T.saved;
     status.style.color = '#6ac47e';
     setTimeout(() => { status.textContent = ''; }, 3000);
+  } catch(e) {
+    status.textContent = '✗ ' + e.message;
+    status.style.color = '#e06060';
+  }
+}
+
+async function clearTranslations() {
+  if (!confirm(ADMIN_T.confirm_clear)) return;
+  const status = document.getElementById('translation-status');
+  try {
+    const d = await gql('mutation{clear_translation_cache}');
+    status.textContent = fmtT(ADMIN_T.translation_cleared, { n: d.clear_translation_cache });
+    status.style.color = '#6ac47e';
   } catch(e) {
     status.textContent = '✗ ' + e.message;
     status.style.color = '#e06060';

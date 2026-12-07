@@ -1,42 +1,39 @@
 # Obsidian Publisher — Plugin
 
-An Obsidian community plugin for syncing and managing a self-hosted [Obsidian Publisher server](../../Server/README.md).
+The Obsidian plugin (**Publizieren**) for a self-hosted [Obsidian Publisher server](../../Server/README.md). It syncs your vault with the server in both directions and lets you manage the server without leaving Obsidian.
+
+The plugin's interface is in German; the names below are shown as they appear in Obsidian.
 
 ---
 
 ## Features
 
-- **Sync engine** — checksum-based diff (SHA-256) between local vault and server
-- **Pending changes panel** — shows new, modified, and deleted files before upload
-- **Conflict resolution** — choose per-file whether to keep local or server version
-- **Toggle publish** — flip the frontmatter publish field on/off with a command
-- **Open website** — open the server directly from Obsidian, already logged in (auto-login)
-- **Surfing plugin support** — website opens in the internal browser when Surfing is active
-- **Admin panel** — manage users, groups, whitelist/blacklist, and server settings from Obsidian
-- **Log panel** — full sync history with timestamps and statistics
-- **Auto-sync** — optional automatic sync at a configurable interval
-- **External metadata** — override group assignments for notes without touching the vault files
+- **Two-way sync** — SHA-256 checksums plus the last sync state decide what to upload, download or delete
+- **Pending-changes panel** — review every change before it happens, file by file
+- **Conflict handling** — keep local, keep server, skip, or merge both versions in a git-style editor
+- **Auto-sync** — on startup and/or at a fixed interval, without dialogs
+- **Settings sync** — optionally include `.obsidian/` (plugins, themes, snippets, hotkeys)
+- **Fill a vault from the server** — set up a new device in one step
+- **Publish toggle** — flip the publish field of the current note
+- **Open the website logged in** — in the system browser or in Obsidian via the Surfing plugin
+- **Admin panel** — users, invitations, groups and group queries, proposals, server settings
+- **Edit proposals** — review proposals from the website with a diff and accept or reject them
+- **Server-side metadata** — assign groups to notes without changing the files
+- **Sync log** — history of all sync runs, as side panel or modal
 
 ---
 
 ## Installation
 
-The plugin is not available in the Community Plugin store and must be installed manually.
+The plugin is not in the community plugin store and is installed manually.
 
-### From a release (recommended)
+### From a release
 
-1. Download `main.js` and `manifest.json` from the [latest release](https://github.com/Ink-Vulpes/Obsidian_Publizieren/releases).
-2. Place them in your vault's plugin folder:
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest [`plugin-v*` release](https://github.com/Ink-Vulpes/Obsidian_Publizieren/releases).
+2. Put them into `<vault>/.obsidian/plugins/obsidian-publisher/`.
+3. Enable **Publizieren** under **Settings → Community plugins**.
 
-```
-<vault>/.obsidian/plugins/obsidian-publisher/
-├── main.js
-└── manifest.json
-```
-
-3. In Obsidian: **Settings → Community Plugins → Obsidian Publisher** — enable.
-
-### Build from source
+### From source
 
 ```bash
 cd Client/obsidian-publisher
@@ -44,136 +41,111 @@ npm install
 npm run build
 ```
 
-Copy the built `main.js` and `manifest.json` into the vault plugin folder above.
+Copy `main.js`, `manifest.json` and `styles.css` into the plugin folder above.
 
 ---
 
-## Configuration
+## Setup
 
-**Settings → Community Plugins → Obsidian Publisher → gear icon**
+Open **Settings → Publizieren**:
 
-| Setting                  | Description                                               |
-|--------------------------|-----------------------------------------------------------|
-| **Server URL**           | URL of the server (e.g. `http://localhost:3000`)          |
-| **Username**             | Obsidian Publisher username                               |
-| **Password**             | Used only for initial login                               |
-| **Device name**          | Display name for this device in the admin panel           |
-| **Auto-sync**            | Enable/disable automatic syncing                          |
-| **Auto-sync interval**   | Interval in minutes (default: 30)                         |
-| **Sync on startup**      | Sync immediately when Obsidian opens                      |
+| Setting | Meaning |
+|---------|---------|
+| **Server-URL** | Address of the server, e.g. `https://notes.example.com` |
+| **Benutzername** / **Passwort** | Your server account. The account needs the **upload** permission to sync. |
+| **Gerätename** | Name of this device as shown on the server |
+| **Auto-Sync aktivieren** | Sync silently in the background |
+| **Auto-Sync-Intervall** | Minutes between auto-syncs (default 30) |
+| **Beim Start synchronisieren** | Sync silently when Obsidian starts |
+| **Obsidian-Einstellungen synchronisieren** | Include `.obsidian/`. Excluded: `workspace.json`, `workspace-mobile.json`, `graph.json`, the cache and this plugin's own `data.json` (credentials and sync state). |
+| **Vault vom Server befüllen** | Download every file from the server into this vault, overwriting existing files — for setting up a new device |
+| **Verbindung testen** | Check that the server is reachable and the credentials work |
 
 ---
 
-## Ribbon icons
+## How sync works
 
-| Icon           | Function                                              |
-|----------------|-------------------------------------------------------|
-| 🌐 Globe       | Open website (auto-logged in)                         |
-| ⇄ Git-compare  | Show pending changes                                  |
-| 🕐 History     | Open log panel                                        |
-| ⚙ Settings     | Open admin panel                                      |
+The plugin compares the server's file list (path + SHA-256) with the local vault and with the state recorded at the last sync:
+
+| Situation | Proposed action |
+|-----------|-----------------|
+| New or changed locally | **Upload** |
+| Changed on the server | **Download** |
+| Changed on both sides since the last sync | **Conflict** |
+| Exists only on the server (new there, or deleted locally) | **Download** or **delete on the server** |
+| Deleted on the server, still present locally | **Delete locally** or **upload again** |
+
+### Pending changes
+
+The changes panel (ribbon: *git-compare*) lists all of the above. Click ↻ to recompute; for each file you can open a diff and pick the action. For conflicts choose **Lokal**, **Server**, **Skip** or **✎ Merge** — the merge editor shows both versions side by side and an editable result with conflict markers. Then start the sync.
+
+### Silent sync and auto-sync
+
+*Stille Synchronisierung* and auto-sync run without asking and use these defaults: conflicts → **local version wins**, server-only files → **download**, files deleted on the server → **delete locally**. To delete a file on the server, use the changes panel. The status bar shows progress; click it to open the log.
+
+### Reset
+
+*Server zurücksetzen und Vault hochladen* deletes all files on the server and uploads the whole local vault. It asks for confirmation first.
 
 ---
 
 ## Commands
 
-All commands are accessible via the command palette (`Ctrl+P` / `Cmd+P`):
+All commands are in the command palette (`Ctrl/Cmd + P`):
 
-| Command                        | Description                                               |
-|--------------------------------|-----------------------------------------------------------|
-| **Show pending changes**       | Opens the changes panel                                   |
-| **Open log panel**             | Opens the sync history as a side panel                    |
-| **Open log modal**             | Shows the sync history as a modal                         |
-| **Open admin panel**           | Opens the admin modal                                     |
-| **Open website (logged in)**   | Opens the server in the browser, already authenticated    |
-| **Silent sync**                | Syncs immediately without showing a modal                 |
-| **Toggle publish**             | Flips the publish frontmatter field of the current note   |
-| **Reset server and upload vault** | Wipes server files and re-uploads the entire vault     |
+| Command | What it does |
+|---------|--------------|
+| **Ausstehende Änderungen anzeigen** | Open the pending-changes panel |
+| **Stille Synchronisierung (ohne Modal)** | Sync now with the defaults above |
+| **Veröffentlichung umschalten** | Toggle the publish field of the current note |
+| **Webseite öffnen (eingeloggt)** | Open the site, already logged in |
+| **Admin-Panel öffnen** | Open the admin panel |
+| **Änderungsanträge anzeigen** | Review edit proposals |
+| **Externe Notiz-Metadaten bearbeiten** | Assign groups to notes on the server |
+| **Protokoll-Panel öffnen** / **Protokoll-Modal öffnen** | Show the sync log |
+| **Server zurücksetzen und Vault hochladen** | Wipe the server and upload the vault |
 
----
+### Ribbon icons
 
-## Pending changes
-
-The **changes panel** (ribbon: ⇄) shows all differences between the local vault and the server:
-
-- **Upload** — local file is new or modified
-- **Download** — server file is newer
-- **Delete locally** — file only exists on the server
-- **Delete remotely** — file only exists locally
-
-Individual files can be checked/unchecked. Conflicts can be resolved per-file by choosing which version to keep. The **Sync** button executes the selected actions.
+| Icon | Action |
+|------|--------|
+| globe | Open the website |
+| git-compare | Pending changes |
+| history | Sync log |
+| settings | Admin panel |
+| file-diff | Edit proposals |
 
 ---
 
-## Toggle publish
+## Details
 
-The **Toggle publish** command reads the configured publish field from the server (Admin Panel → Settings → Publish field) and sets it in the frontmatter of the currently open note:
+### Toggle publish
 
-- If the note has no frontmatter yet, it is created automatically.
-- `true` becomes `false` and vice versa.
-- If the note does not yet have the field, it is set to `true`.
+Reads the publish field name from the server (default `published`) and flips it in the current note's frontmatter: `true` ↔ `false`; a missing field becomes `true`; missing frontmatter is created. Sync afterwards to make the change visible on the site.
 
-```yaml
----
-published: true   # ← becomes false on next run
----
-```
+### Open the website
 
----
+The plugin logs in with your credentials and opens `/auto-login?token=…`, which turns the token into a browser session. If the [Surfing](https://github.com/PKM-er/Obsidian-Surfing) plugin is enabled, the site opens in an Obsidian tab; otherwise in the system browser.
 
-## Open website (auto-login)
+### Admin panel
 
-The **Open website** command and the globe ribbon open the server without requiring a second login:
+What you can do depends on your permissions on the server.
 
-- The plugin generates a temporary auto-login link (`/auto-login?token=…`).
-- If the [Surfing plugin](https://github.com/PKM-er/Obsidian-Surfing) is installed and active, the page opens in Obsidian's **internal browser tab**.
-- Otherwise, the system browser is opened.
+| Tab | Content |
+|-----|---------|
+| **Benutzer** | Users and their permissions (upload, user management, proposals, MCP, download, sees published, sees all) and group memberships |
+| **Einladung** | Create a one-time invitation link (valid 48 h) |
+| **Anträge** | Pending edit proposals |
+| **Gruppen** | Create and delete groups, manage members, edit the group query |
+| **Einstellungen** | Publish field and group field |
 
----
+### Edit proposals
 
-## Admin panel
+Lists proposals submitted on the website with author, message and a diff against the current note. **Annehmen** writes the proposal to the server; your local copy is updated with the next sync. **Ablehnen** discards it.
 
-The admin modal (ribbon: ⚙) has the following tabs:
+### Server-side metadata
 
-### Users
-
-Shows all registered users. Permissions can be edited for non-admin users. The admin entry is read-only.
-
-| Permission               | Description                                       |
-|--------------------------|---------------------------------------------------|
-| Upload                   | May upload files via the API                      |
-| Manage users             | Can create invitation links, edit permissions     |
-| Manage lists             | Can edit whitelist/blacklist                      |
-| Folder restriction       | Restricts access to specific folders              |
-| Sees published           | Sees all published notes, ignoring group access   |
-| Sees all                 | Sees everything including unpublished notes        |
-
-### Invitation
-
-Creates a one-time invitation link (valid for 48 hours) for new users.
-
-### Whitelist / Blacklist
-
-- **Whitelist**: If non-empty, only the listed slugs are shown on the server.
-- **Blacklist**: These slugs are always hidden.
-
-### Settings
-
-Configures the **publish field** — the frontmatter key used as a publish toggle. Also configures the **group field**. Leave the publish field empty to show all notes to all users.
-
-### External Metadata
-
-Override the group assignment for notes without touching the vault files. Useful when the vault is read-only or the notes are shared with others.
-
----
-
-## Log
-
-The **log panel** (ribbon: 🕐) shows the history of all sync operations:
-
-- Timestamp
-- Number of uploaded / downloaded / deleted files
-- Errors
+Assign groups to a note without editing it — useful for `.base` files, notes without frontmatter, or notes you do not want to change. The assignment is stored on the server (`_server_metadata.json`) and combined with the groups from frontmatter and group queries.
 
 ---
 
@@ -181,26 +153,24 @@ The **log panel** (ribbon: 🕐) shows the history of all sync operations:
 
 ```bash
 cd Client/obsidian-publisher
-
-# Install dependencies
 npm install
-
-# Development build (watch mode)
-npm run dev
-
-# Production build
-npm run build
+npm run dev     # watch mode
+npm run build   # production bundle → main.js
 ```
 
-The build produces `main.js` in the plugin directory. For quick testing, copy `main.js` directly to the vault plugin folder and reload the plugin in Obsidian (**Ctrl+R** or disable/enable the plugin).
+For a quick test, symlink or copy `main.js`, `manifest.json` and `styles.css` into a test vault's plugin folder and reload Obsidian (or toggle the plugin).
+
+### Releasing
+
+Push a tag `plugin-v<version>` (e.g. `plugin-v1.0.19`). The workflow builds the plugin, writes the version into `manifest.json` and creates a GitHub release with the three files.
 
 ---
 
 ## Tech stack
 
-| Component   | Technology                                                        |
-|-------------|-------------------------------------------------------------------|
-| Language    | TypeScript                                                        |
-| Framework   | [Obsidian Plugin API](https://github.com/obsidianmd/obsidian-api) |
-| Build       | [esbuild](https://esbuild.github.io/) 0.21                        |
-| API         | `fetch` (Bearer token auth, JWT)                                  |
+| Component | Technology |
+|-----------|------------|
+| Language  | TypeScript |
+| Framework | [Obsidian Plugin API](https://github.com/obsidianmd/obsidian-api) (min. app version 1.4.0, desktop and mobile) |
+| Build     | [esbuild](https://esbuild.github.io/) 0.21 |
+| Server API | GraphQL + REST upload/download, bearer token (JWT) |

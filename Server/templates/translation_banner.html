@@ -1,0 +1,61 @@
+{# Notice above a note that is (or could be) shown machine-translated. #}
+{% if translation %}
+{% set src = translation.source_name %}
+{% set tgt = translation.target_name %}
+<aside class="translation-banner translation-{{ translation.state }}" id="translation-banner" lang="{{ lang }}"
+       data-slug="{{ translation.slug }}" data-lang="{{ translation.target }}" role="note">
+  <svg class="translation-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+  <div class="translation-text">
+    {% if translation.state == "done" %}
+      <strong>{{ tr.translation.label }}</strong>
+      <span>{{ tr.translation.done | replace(from="{source}", to=src) }}</span>
+      <a href="?original=1">{{ tr.translation.show_original }}</a>
+    {% elif translation.state == "pending" %}
+      <strong>{{ tr.translation.label }}</strong>
+      <span class="translation-status">{{ tr.translation.pending | replace(from="{source}", to=src) | replace(from="{target}", to=tgt) }}</span>
+      <span class="translation-hint">{{ tr.translation.pending_hint }}</span>
+      <span class="translation-spinner" aria-hidden="true"></span>
+    {% elif translation.state == "failed" %}
+      <strong>{{ tr.translation.label }}</strong>
+      <span>{{ tr.translation.failed | replace(from="{source}", to=src) }}</span>
+      <a href="">{{ tr.translation.retry }}</a>
+    {% else %}
+      <span>{{ tr.translation.original | replace(from="{source}", to=src) }}</span>
+      <a href="?">{{ tr.translation.show_translation | replace(from="{target}", to=tgt) }}</a>
+    {% endif %}
+  </div>
+</aside>
+{% if translation.state == "pending" %}
+<script>
+(function () {
+  var banner = document.getElementById('translation-banner');
+  var status = banner.querySelector('.translation-status');
+  var hint = banner.querySelector('.translation-hint');
+  var failed = {{ tr.translation.failed | replace(from="{source}", to=src) | json_encode() | safe }};
+  var retry = {{ tr.translation.retry | json_encode() | safe }};
+  fetch('/api/translate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug: banner.dataset.slug, lang: banner.dataset.lang })
+  })
+    .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+    .then(function (res) {
+      if (!res.ok) throw new Error(res.d.error || 'HTTP error');
+      location.reload();
+    })
+    .catch(function (e) {
+      banner.className = 'translation-banner translation-failed';
+      status.textContent = failed;
+      hint.textContent = '';
+      var a = document.createElement('a');
+      a.href = '';
+      a.textContent = retry;
+      a.title = e.message;
+      hint.appendChild(a);
+      var sp = banner.querySelector('.translation-spinner');
+      if (sp) sp.remove();
+    });
+})();
+</script>
+{% endif %}
+{% endif %}

@@ -1,54 +1,55 @@
 {% extends "base.html" %}
 
-{% block title %}MCP Setup — {{ site_title }}{% endblock %}
+{% block title %}{{ tr.mcp.title }} — {{ site_title }}{% endblock %}
 
 {% block content %}
+{% set tok = tr.mcp.your_token %}
 <article class="note-content">
   <div class="note-header">
-    <h1>MCP Setup</h1>
-    <p style="color:var(--text-muted);margin-top:.25rem">KI-Zugriff auf Ihren Vault via Model Context Protocol</p>
+    <h1>{{ tr.mcp.title }}</h1>
+    <p style="color:var(--text-muted);margin-top:.25rem">{{ tr.mcp.subtitle }}</p>
   </div>
 
   <div class="note-body">
 
     <section id="was-ist-mcp">
-      <h2>Was ist MCP?</h2>
-      <p>Das <strong>Model Context Protocol (MCP)</strong> ist ein offener Standard, der von Anthropic entwickelt und am 25. November 2024 als Open-Source-Projekt veröffentlicht wurde. Es standardisiert, wie KI-Assistenten (große Sprachmodelle) auf externe Daten und Tools zugreifen.</p>
-      <p>Vor MCP musste für jede Kombination aus KI-Modell und Datenquelle eine eigene Schnittstelle gebaut werden – das sogenannte <em>M×N-Integrationsproblem</em>. MCP löst dies mit einer universellen, modellunabhängigen Schnittstelle auf Basis von JSON-RPC 2.0:</p>
+      <h2>{{ tr.mcp.what_title }}</h2>
+      <p>{{ tr.mcp.what_p1 | safe }}</p>
+      <p>{{ tr.mcp.what_p2 | safe }}</p>
       <div class="arch-row">
-        <div class="arch-box"><strong>Host</strong><span>Dein KI-Assistent<br>(Claude, ChatGPT …)</span></div>
+        <div class="arch-box"><strong>Host</strong><span>{{ tr.mcp.arch_host | safe }}</span></div>
         <div class="arch-arrow">→</div>
-        <div class="arch-box arch-box-mid"><strong>MCP Client</strong><span>Eingebaut im Host</span></div>
+        <div class="arch-box arch-box-mid"><strong>MCP Client</strong><span>{{ tr.mcp.arch_client }}</span></div>
         <div class="arch-arrow">→</div>
-        <div class="arch-box arch-box-accent"><strong>MCP Server</strong><span>Dieser Vault<br>(/mcp Endpunkt)</span></div>
+        <div class="arch-box arch-box-accent"><strong>MCP Server</strong><span>{{ tr.mcp.arch_server | safe }}</span></div>
       </div>
-      <p>Inzwischen unterstützen alle großen KI-Anbieter MCP – darunter OpenAI, Google DeepMind und Microsoft. MCP-Server können lokal (stdio) oder remote (HTTP) betrieben werden. Dieser Vault läuft als <strong>HTTP-Server</strong> und ist damit von jedem MCP-kompatiblen Client erreichbar.</p>
+      <p>{{ tr.mcp.what_p3 | safe }}</p>
     </section>
 
     <section id="api-token">
-      <h2>Schritt 1 – API-Token generieren</h2>
-      <p>Generieren Sie einen langlebigen Token (1 Jahr Laufzeit), den Sie in Ihrer Agent-Konfiguration hinterlegen. Der Token wird mit Ihren Rechten ausgestellt – Sie sehen nur Notizen, auf die Ihr Account Zugriff hat.</p>
+      <h2>{{ tr.mcp.step1_title }}</h2>
+      <p>{{ tr.mcp.step1_text }}</p>
 
       <div class="token-create-row">
-        <input id="token-name-input" class="token-name-input" type="text" placeholder="Token-Name (z.B. Claude Desktop)" maxlength="80" />
+        <input id="token-name-input" class="token-name-input" type="text" placeholder="{{ tr.mcp.token_name_placeholder }}" maxlength="80" />
         <button id="gen-token-btn" class="btn-mcp-primary" onclick="generateToken()">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          API-Token generieren
+          {{ tr.mcp.generate }}
         </button>
         <button class="btn-mcp-secondary" onclick="openTokenManager()">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          Tokens verwalten
+          {{ tr.mcp.manage }}
         </button>
       </div>
 
       <div id="token-result" style="display:none">
         <div class="token-warning-banner">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-          Dieser Token wird <strong>nur einmal</strong> angezeigt. Kopieren Sie ihn jetzt – er kann später nicht mehr eingesehen werden.
+          <span>{{ tr.mcp.token_once | safe }}</span>
         </div>
         <div class="token-box">
           <code id="token-value" style="word-break:break-all;font-size:.8rem;color:#8839ef"></code>
-          <button class="copy-btn" onclick="copyToken()" title="Kopieren">
+          <button class="copy-btn" onclick="copyToken()" title="{{ tr.common.copy }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </button>
         </div>
@@ -60,21 +61,21 @@
     <div id="token-modal" class="modal-overlay" style="display:none" onclick="if(event.target===this)closeTokenManager()">
       <div class="modal-box">
         <div class="modal-header">
-          <h3>Aktive API-Tokens</h3>
-          <button class="modal-close" onclick="closeTokenManager()">
+          <h3>{{ tr.mcp.active_tokens }}</h3>
+          <button class="modal-close" onclick="closeTokenManager()" title="{{ tr.common.close }}" aria-label="{{ tr.common.close }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
-        <p class="modal-hint">Der Token-Wert selbst ist nicht einsehbar – nur der Name wird gespeichert.</p>
+        <p class="modal-hint">{{ tr.mcp.token_hidden }}</p>
         <div id="token-list-content">
-          <p style="color:var(--text-muted);text-align:center;padding:1rem">Lade…</p>
+          <p style="color:var(--text-muted);text-align:center;padding:1rem">{{ tr.mcp.loading }}</p>
         </div>
       </div>
     </div>
 
     <section id="agent-setup">
-      <h2>Schritt 2 – Agent konfigurieren</h2>
-      <p>Wählen Sie Ihren KI-Assistenten und folgen Sie der jeweiligen Anleitung. Der in Schritt 1 generierte Token wird in allen Fällen benötigt.</p>
+      <h2>{{ tr.mcp.step2_title }}</h2>
+      <p>{{ tr.mcp.step2_text }}</p>
 
       <div class="accordion">
 
@@ -83,29 +84,29 @@
           <summary>
             <span class="acc-icon acc-claude">C</span>
             Claude Desktop
-            <span class="acc-badge">Empfohlen</span>
+            <span class="acc-badge">{{ tr.mcp.recommended }}</span>
           </summary>
           <div class="accordion-body">
-            <p>Öffnen Sie Ihre Claude-Desktop-Konfigurationsdatei:</p>
+            <p>{{ tr.mcp.claude_open }}</p>
             <ul>
               <li><strong>macOS:</strong> <code>~/Library/Application Support/Claude/claude_desktop_config.json</code></li>
               <li><strong>Windows:</strong> <code>%APPDATA%\Claude\claude_desktop_config.json</code></li>
             </ul>
-            <p>Fügen Sie folgenden Eintrag in den <code>mcpServers</code>-Block ein:</p>
+            <p>{{ tr.mcp.claude_insert | safe }}</p>
             <div class="code-block-wrapper">
-              <button class="copy-code-btn" onclick="copyConfig('claude-config')" title="Kopieren">Kopieren</button>
+              <button class="copy-code-btn" onclick="copyConfig('claude-config')" title="{{ tr.common.copy }}">{{ tr.common.copy }}</button>
               <pre id="claude-config"><code>{
   "mcpServers": {
     "obsidian-vault": {
       "url": "{{ base_url }}/mcp",
       "headers": {
-        "Authorization": "Bearer IHR_TOKEN"
+        "Authorization": "Bearer {{ tok }}"
       }
     }
   }
 }</code></pre>
             </div>
-            <p>Starten Sie Claude Desktop neu. Der Vault erscheint danach als verfügbares Tool.</p>
+            <p>{{ tr.mcp.claude_restart }}</p>
           </div>
         </details>
 
@@ -116,26 +117,26 @@
             OpenAI ChatGPT Desktop
           </summary>
           <div class="accordion-body">
-            <p>ChatGPT Desktop (ab Version 1.2025.x) unterstützt MCP-Server. Öffnen Sie die Konfigurationsdatei:</p>
+            <p>{{ tr.mcp.openai_open }}</p>
             <ul>
               <li><strong>macOS:</strong> <code>~/Library/Application Support/com.openai.chat/mcp.json</code></li>
               <li><strong>Windows:</strong> <code>%APPDATA%\OpenAI\ChatGPT\mcp.json</code></li>
             </ul>
-            <p>Erstellen oder ergänzen Sie die Datei mit:</p>
+            <p>{{ tr.mcp.openai_insert }}</p>
             <div class="code-block-wrapper">
-              <button class="copy-code-btn" onclick="copyConfig('openai-config')" title="Kopieren">Kopieren</button>
+              <button class="copy-code-btn" onclick="copyConfig('openai-config')" title="{{ tr.common.copy }}">{{ tr.common.copy }}</button>
               <pre id="openai-config"><code>{
   "mcpServers": {
     "obsidian-vault": {
       "url": "{{ base_url }}/mcp",
       "headers": {
-        "Authorization": "Bearer IHR_TOKEN"
+        "Authorization": "Bearer {{ tok }}"
       }
     }
   }
 }</code></pre>
             </div>
-            <p>Starten Sie ChatGPT neu. Der Vault steht dann als Tool in Gesprächen zur Verfügung.</p>
+            <p>{{ tr.mcp.openai_restart }}</p>
           </div>
         </details>
 
@@ -146,20 +147,20 @@
             Microsoft 365 Copilot
           </summary>
           <div class="accordion-body">
-            <p>Für Microsoft 365 Copilot wird ein eigener <strong>Copilot Studio Connector</strong> benötigt:</p>
+            <p>{{ tr.mcp.ms_intro | safe }}</p>
             <ol>
-              <li>Öffnen Sie <a href="https://copilotstudio.microsoft.com" target="_blank" rel="noopener">Copilot Studio</a> und wählen Sie Ihren Copilot.</li>
-              <li>Navigieren Sie zu <strong>Einstellungen → Aktionen → Connector hinzufügen</strong>.</li>
-              <li>Wählen Sie <strong>Benutzerdefinierter Connector</strong> und tragen Sie ein:
+              <li>{{ tr.mcp.ms_step1 | safe }}</li>
+              <li>{{ tr.mcp.ms_step2 | safe }}</li>
+              <li>{{ tr.mcp.ms_step3 | safe }}
                 <ul style="margin-top:.4rem">
-                  <li><strong>Endpunkt:</strong> <code>{{ base_url }}/mcp</code></li>
-                  <li><strong>Authentifizierung:</strong> API-Key / Bearer Token</li>
-                  <li><strong>Header:</strong> <code>Authorization: Bearer IHR_TOKEN</code></li>
+                  <li><strong>{{ tr.mcp.endpoint }}:</strong> <code>{{ base_url }}/mcp</code></li>
+                  <li><strong>{{ tr.mcp.authentication }}:</strong> API-Key / Bearer Token</li>
+                  <li><strong>Header:</strong> <code>Authorization: Bearer {{ tok }}</code></li>
                 </ul>
               </li>
-              <li>Speichern und Copilot neu deployen.</li>
+              <li>{{ tr.mcp.ms_step4 }}</li>
             </ol>
-            <p style="color:var(--text-muted);font-size:.85rem">Hinweis: Copilot Studio ist ein kostenpflichtiges Microsoft-Produkt. Diese Option erfordert Administratorrechte im M365-Tenant.</p>
+            <p style="color:var(--text-muted);font-size:.85rem">{{ tr.mcp.ms_note }}</p>
           </div>
         </details>
 
@@ -170,25 +171,25 @@
             Google Gemini CLI
           </summary>
           <div class="accordion-body">
-            <p>Das <a href="https://github.com/google-gemini/gemini-cli" target="_blank" rel="noopener">Gemini CLI</a> (Open Source, lokal installierbar) unterstützt MCP-Server ab Version 0.1.x. Öffnen Sie die Konfigurationsdatei:</p>
+            <p>{{ tr.mcp.gemini_open | safe }}</p>
             <ul>
               <li><strong>macOS/Linux:</strong> <code>~/.gemini/settings.json</code></li>
               <li><strong>Windows:</strong> <code>%USERPROFILE%\.gemini\settings.json</code></li>
             </ul>
             <div class="code-block-wrapper">
-              <button class="copy-code-btn" onclick="copyConfig('gemini-config')" title="Kopieren">Kopieren</button>
+              <button class="copy-code-btn" onclick="copyConfig('gemini-config')" title="{{ tr.common.copy }}">{{ tr.common.copy }}</button>
               <pre id="gemini-config"><code>{
   "mcpServers": {
     "obsidian-vault": {
       "httpUrl": "{{ base_url }}/mcp",
       "headers": {
-        "Authorization": "Bearer IHR_TOKEN"
+        "Authorization": "Bearer {{ tok }}"
       }
     }
   }
 }</code></pre>
             </div>
-            <p>Starten Sie das Terminal und führen Sie <code>gemini</code> aus – der Vault erscheint danach als Tool.</p>
+            <p>{{ tr.mcp.gemini_restart | safe }}</p>
           </div>
         </details>
 
@@ -197,22 +198,22 @@
           <summary>
             <span class="acc-icon acc-local">L</span>
             LM Studio
-            <span class="acc-badge acc-badge-local">Lokal</span>
+            <span class="acc-badge acc-badge-local">{{ tr.mcp.local }}</span>
           </summary>
           <div class="accordion-body">
-            <p>LM Studio unterstützt MCP-Server ab Version 0.3.x über die Agenten-Funktion:</p>
+            <p>{{ tr.mcp.lms_intro }}</p>
             <ol>
-              <li>Öffnen Sie LM Studio und wechseln Sie zum Tab <strong>Agent</strong>.</li>
-              <li>Klicken Sie auf <strong>MCP Servers → Add Server</strong>.</li>
-              <li>Wählen Sie den Typ <strong>HTTP (Streamable)</strong> und tragen Sie ein:
+              <li>{{ tr.mcp.lms_step1 | safe }}</li>
+              <li>{{ tr.mcp.lms_step2 | safe }}</li>
+              <li>{{ tr.mcp.lms_step3 | safe }}
                 <ul style="margin-top:.4rem">
                   <li><strong>URL:</strong> <code>{{ base_url }}/mcp</code></li>
-                  <li><strong>Header:</strong> <code>Authorization</code> → <code>Bearer IHR_TOKEN</code></li>
+                  <li><strong>Header:</strong> <code>Authorization</code> → <code>Bearer {{ tok }}</code></li>
                 </ul>
               </li>
-              <li>Verbindung testen und speichern.</li>
+              <li>{{ tr.mcp.lms_step4 }}</li>
             </ol>
-            <p style="color:var(--text-muted);font-size:.85rem">LM Studio läuft vollständig lokal – Ihre Anfragen verlassen das Gerät nicht (außer für den Datenzugriff auf den Vault-Server).</p>
+            <p style="color:var(--text-muted);font-size:.85rem">{{ tr.mcp.lms_note }}</p>
           </div>
         </details>
 
@@ -220,46 +221,46 @@
         <details class="accordion-item">
           <summary>
             <span class="acc-icon acc-local">O</span>
-            Ollama (mit Open WebUI)
-            <span class="acc-badge acc-badge-local">Lokal</span>
+            {{ tr.mcp.ollama_title }}
+            <span class="acc-badge acc-badge-local">{{ tr.mcp.local }}</span>
           </summary>
           <div class="accordion-body">
-            <p>Ollama selbst ist nur ein Modell-Runner ohne MCP-Client. Sie benötigen ein Frontend, das MCP unterstützt – zum Beispiel <a href="https://github.com/open-webui/open-webui" target="_blank" rel="noopener">Open WebUI</a>:</p>
+            <p>{{ tr.mcp.ollama_intro | safe }}</p>
             <ol>
-              <li>Installieren Sie Open WebUI (z. B. via Docker oder <code>pip install open-webui</code>).</li>
-              <li>Navigieren Sie in Open WebUI zu <strong>Einstellungen → Tools → MCP Servers</strong>.</li>
-              <li>Legen Sie einen neuen Server an:
+              <li>{{ tr.mcp.ollama_step1 | safe }}</li>
+              <li>{{ tr.mcp.ollama_step2 | safe }}</li>
+              <li>{{ tr.mcp.ollama_step3 }}
                 <ul style="margin-top:.4rem">
                   <li><strong>URL:</strong> <code>{{ base_url }}/mcp</code></li>
-                  <li><strong>Header:</strong> <code>Authorization: Bearer IHR_TOKEN</code></li>
+                  <li><strong>Header:</strong> <code>Authorization: Bearer {{ tok }}</code></li>
                 </ul>
               </li>
-              <li>Aktivieren Sie den Vault im Chat-Fenster als Tool.</li>
+              <li>{{ tr.mcp.ollama_step4 }}</li>
             </ol>
-            <p style="color:var(--text-muted);font-size:.85rem">Alternativ: <strong>mcpx</strong> als CLI-Proxy (<code>npx @modelcontextprotocol/inspector</code>) oder <strong>Msty</strong> als Desktop-App mit MCP-Unterstützung.</p>
+            <p style="color:var(--text-muted);font-size:.85rem">{{ tr.mcp.ollama_note | safe }}</p>
           </div>
         </details>
 
-        <!-- Allgemein -->
+        <!-- Other / generic -->
         <details class="accordion-item">
           <summary>
             <span class="acc-icon acc-generic">?</span>
-            Anderer Agent (allgemein)
+            {{ tr.mcp.generic_title }}
           </summary>
           <div class="accordion-body">
-            <p>Jeder MCP-kompatible Client kann diesen Vault einbinden. Der Server verwendet den <strong>HTTP-Transport</strong> (Streamable HTTP / SSE) – kein stdio. Sie benötigen folgende Angaben:</p>
+            <p>{{ tr.mcp.generic_intro | safe }}</p>
             <table class="param-table">
-              <tr><td><strong>Endpunkt</strong></td><td><code>{{ base_url }}/mcp</code></td></tr>
+              <tr><td><strong>{{ tr.mcp.endpoint }}</strong></td><td><code>{{ base_url }}/mcp</code></td></tr>
               <tr><td><strong>Transport</strong></td><td>HTTP POST (JSON-RPC 2.0)</td></tr>
-              <tr><td><strong>Auth</strong></td><td><code>Authorization: Bearer IHR_TOKEN</code> (Header)</td></tr>
-              <tr><td><strong>Protokoll</strong></td><td>MCP 2024-11-05</td></tr>
+              <tr><td><strong>Auth</strong></td><td><code>Authorization: Bearer {{ tok }}</code> {{ tr.mcp.header_suffix }}</td></tr>
+              <tr><td><strong>{{ tr.mcp.protocol }}</strong></td><td>MCP 2024-11-05</td></tr>
             </table>
-            <p style="margin-top:.8rem">Zum Testen der Verbindung können Sie auch den <a href="https://github.com/modelcontextprotocol/inspector" target="_blank" rel="noopener">MCP Inspector</a> verwenden:</p>
+            <p style="margin-top:.8rem">{{ tr.mcp.generic_test | safe }}</p>
             <div class="code-block-wrapper">
-              <button class="copy-code-btn" onclick="copyConfig('generic-config')" title="Kopieren">Kopieren</button>
+              <button class="copy-code-btn" onclick="copyConfig('generic-config')" title="{{ tr.common.copy }}">{{ tr.common.copy }}</button>
               <pre id="generic-config"><code>npx @modelcontextprotocol/inspector \
   --url {{ base_url }}/mcp \
-  --header "Authorization: Bearer IHR_TOKEN"</code></pre>
+  --header "Authorization: Bearer {{ tok }}"</code></pre>
             </div>
           </div>
         </details>
@@ -268,8 +269,8 @@
     </section>
 
     <section id="verfuegbare-tools">
-      <h2>Schritt 3 – Verfügbare Tools</h2>
-      <p>Nach der Verbindung stehen Ihnen folgende Tools zur Verfügung:</p>
+      <h2>{{ tr.mcp.step3_title }}</h2>
+      <p>{{ tr.mcp.step3_text }}</p>
 
       <div class="tools-grid">
         <div class="tool-card">
@@ -278,8 +279,8 @@
           </div>
           <div>
             <strong>search_notes</strong>
-            <p>Volltextsuche über Titel und Inhalt aller Notizen. Gibt bis zu 20 Treffer mit Auszug zurück.</p>
-            <code style="font-size:.75rem">search_notes(query: "Photosynthese")</code>
+            <p>{{ tr.mcp.tool_search }}</p>
+            <code style="font-size:.75rem">search_notes(query: "{{ tr.mcp.tool_search_example }}")</code>
           </div>
         </div>
 
@@ -289,8 +290,8 @@
           </div>
           <div>
             <strong>read_note</strong>
-            <p>Liest den vollständigen Markdown-Inhalt einer Notiz anhand ihres Slugs.</p>
-            <code style="font-size:.75rem">read_note(slug: "Biologie/Mitose")</code>
+            <p>{{ tr.mcp.tool_read }}</p>
+            <code style="font-size:.75rem">read_note(slug: "{{ tr.mcp.tool_read_example }}")</code>
           </div>
         </div>
 
@@ -300,26 +301,37 @@
           </div>
           <div>
             <strong>list_notes</strong>
-            <p>Listet alle sichtbaren Notizen mit Titel, Slug und Tags (Standard: max. 100).</p>
+            <p>{{ tr.mcp.tool_list }}</p>
             <code style="font-size:.75rem">list_notes(limit: 50)</code>
+          </div>
+        </div>
+
+        <div class="tool-card">
+          <div class="tool-icon">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          </div>
+          <div>
+            <strong>search_by_metadata</strong>
+            <p>{{ tr.mcp.tool_meta }}</p>
+            <code style="font-size:.75rem">search_by_metadata(key: "status", value: "draft")</code>
           </div>
         </div>
       </div>
 
-      <p style="margin-top:1rem;color:var(--text-muted);font-size:.85rem">Gruppenrechte werden automatisch angewendet – der Agent sieht nur Notizen, auf die Ihr Account Zugriff hat.</p>
+      <p style="margin-top:1rem;color:var(--text-muted);font-size:.85rem">{{ tr.mcp.rights_note }}</p>
     </section>
 
     <section id="beispiel-prompts">
-      <h2>Beispiel-Prompts</h2>
-      <p style="color:var(--text-muted);font-size:.88rem;margin-bottom:.75rem">Nützliche Fragen für die Arbeit mit fremden Inhalten – wenn Sie den Vault nicht selbst erstellt haben:</p>
+      <h2>{{ tr.mcp.prompts_title }}</h2>
+      <p style="color:var(--text-muted);font-size:.88rem;margin-bottom:.75rem">{{ tr.mcp.prompts_intro }}</p>
       <ul class="prompt-list">
-        <li>„Welche Themen oder Fachbereiche sind in diesem Vault vorhanden? Bitte geben Sie mir einen Überblick."</li>
-        <li>„Erklären Sie mir das Konzept <em>[Begriff]</em> anhand der Notizen in diesem Vault."</li>
-        <li>„Gibt es in den Notizen Verbindungen zwischen <em>[Thema A]</em> und <em>[Thema B]</em>?"</li>
-        <li>„Fassen Sie alle Notizen mit dem Tag <em>#[Tag]</em> in einer strukturierten Übersicht zusammen."</li>
-        <li>„Welche Quellen, Literatur oder weiterführenden Hinweise werden in den Notizen über <em>[Thema]</em> erwähnt?"</li>
-        <li>„Erstellen Sie eine Lernzusammenfassung zu <em>[Thema]</em> aus den vorhandenen Notizen."</li>
-        <li>„Wo gibt es in den Notizen inhaltliche Widersprüche oder offene Fragen zu <em>[Thema]</em>?"</li>
+        <li>{{ tr.mcp.prompt1 | safe }}</li>
+        <li>{{ tr.mcp.prompt2 | safe }}</li>
+        <li>{{ tr.mcp.prompt3 | safe }}</li>
+        <li>{{ tr.mcp.prompt4 | safe }}</li>
+        <li>{{ tr.mcp.prompt5 | safe }}</li>
+        <li>{{ tr.mcp.prompt6 | safe }}</li>
+        <li>{{ tr.mcp.prompt7 | safe }}</li>
       </ul>
     </section>
 
@@ -535,20 +547,26 @@
 <div class="panel toc-panel">
   <div class="panel-header">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-    Table of Contents
+    {{ tr.nav.toc }}
   </div>
   <nav class="toc-nav">
-    <a href="#was-ist-mcp" class="toc-item toc-h2">Was ist MCP?</a>
-    <a href="#api-token" class="toc-item toc-h2">API-Token generieren</a>
-    <a href="#agent-setup" class="toc-item toc-h2">Agent konfigurieren</a>
-    <a href="#verfuegbare-tools" class="toc-item toc-h2">Verfügbare Tools</a>
-    <a href="#beispiel-prompts" class="toc-item toc-h2">Beispiel-Prompts</a>
+    <a href="#was-ist-mcp" class="toc-item toc-h2">{{ tr.mcp.what_title }}</a>
+    <a href="#api-token" class="toc-item toc-h2">{{ tr.mcp.step1_toc }}</a>
+    <a href="#agent-setup" class="toc-item toc-h2">{{ tr.mcp.step2_toc }}</a>
+    <a href="#verfuegbare-tools" class="toc-item toc-h2">{{ tr.mcp.step3_toc }}</a>
+    <a href="#beispiel-prompts" class="toc-item toc-h2">{{ tr.mcp.prompts_title }}</a>
   </nav>
 </div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
+const MCP_T = {{ tr.mcp | json_encode() | safe }};
+const COMMON_T = {{ tr.common | json_encode() | safe }};
+const LOCK_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> ';
+const fmt = (s, vars) => Object.keys(vars).reduce((acc, k) => acc.split('{' + k + '}').join(vars[k]), s);
+const formatDate = d => new Date(d).toLocaleDateString(document.documentElement.lang || undefined, { day: '2-digit', month: 'long', year: 'numeric' });
+const emptyList = () => '<p style="color:var(--text-muted);text-align:center;padding:1rem">' + escHtml(MCP_T.no_tokens) + '</p>';
 let currentToken = '';
 
 async function generateToken() {
@@ -563,7 +581,7 @@ async function generateToken() {
 
   const btn = document.getElementById('gen-token-btn');
   btn.disabled = true;
-  btn.textContent = 'Wird generiert…';
+  btn.textContent = MCP_T.generating;
   try {
     const r = await fetch('/mcp-setup/token', {
       method: 'POST',
@@ -572,21 +590,19 @@ async function generateToken() {
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
-      throw new Error(err.error || 'Fehler: ' + r.status);
+      throw new Error(err.error || 'HTTP ' + r.status);
     }
     const d = await r.json();
     currentToken = d.token;
     nameInput.value = '';
     document.getElementById('token-value').textContent = d.token;
-    const exp = new Date(d.expires_at);
-    document.getElementById('token-expires').textContent =
-      'Läuft ab: ' + exp.toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
+    document.getElementById('token-expires').textContent = fmt(MCP_T.expires, { date: formatDate(d.expires_at) });
     document.getElementById('token-result').style.display = 'block';
-    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> Neuen Token generieren';
+    btn.innerHTML = LOCK_ICON + escHtml(MCP_T.generate_new);
     btn.disabled = false;
   } catch(e) {
-    alert('Fehler beim Generieren: ' + e.message);
-    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> API-Token generieren';
+    alert(fmt(MCP_T.error_generate, { msg: e.message }));
+    btn.innerHTML = LOCK_ICON + escHtml(MCP_T.generate);
     btn.disabled = false;
   }
 }
@@ -601,11 +617,11 @@ function copyToken() {
 function copyConfig(id) {
   const el = document.getElementById(id);
   let text = el.textContent;
-  if (currentToken) text = text.replace('IHR_TOKEN', currentToken);
+  if (currentToken) text = text.split(MCP_T.your_token).join(currentToken);
   navigator.clipboard.writeText(text);
   const btn = el.closest('.code-block-wrapper').querySelector('.copy-code-btn');
   const orig = btn.textContent;
-  btn.textContent = 'Kopiert!';
+  btn.textContent = COMMON_T.copied;
   setTimeout(() => btn.textContent = orig, 1500);
 }
 
@@ -622,39 +638,38 @@ function closeTokenManager() {
 
 async function loadTokenList() {
   const container = document.getElementById('token-list-content');
-  container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:1rem">Lade…</p>';
+  container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:1rem">' + escHtml(MCP_T.loading) + '</p>';
   try {
     const r = await fetch('/mcp-setup/tokens');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const d = await r.json();
     if (!d.tokens || d.tokens.length === 0) {
-      container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:1rem">Keine aktiven Tokens vorhanden.</p>';
+      container.innerHTML = emptyList();
       return;
     }
     container.innerHTML = '';
     for (const t of d.tokens) {
-      const created = new Date(t.created_at).toLocaleDateString('de-DE', { day: '2-digit', month: 'long', year: 'numeric' });
       const row = document.createElement('div');
       row.className = 'token-manager-row';
       row.id = 'token-row-' + t.id;
       row.innerHTML = `
         <div class="token-manager-info">
           <span class="token-manager-name">${escHtml(t.name)}</span>
-          <span class="token-manager-date">Erstellt: ${created}</span>
+          <span class="token-manager-date">${escHtml(fmt(MCP_T.created, { date: formatDate(t.created_at) }))}</span>
         </div>
-        <button class="btn-delete-token" onclick="deleteToken(${t.id})" title="Token löschen">
+        <button class="btn-delete-token" onclick="deleteToken(${t.id})" title="${escHtml(MCP_T.delete_token)}">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-          Löschen
+          ${escHtml(COMMON_T.delete)}
         </button>`;
       container.appendChild(row);
     }
   } catch(e) {
-    container.innerHTML = '<p style="color:var(--color-error,#e64553);padding:1rem">Fehler beim Laden: ' + e.message + '</p>';
+    container.innerHTML = '<p style="color:var(--color-error,#e64553);padding:1rem">' + escHtml(fmt(MCP_T.error_load, { msg: e.message })) + '</p>';
   }
 }
 
 async function deleteToken(id) {
-  if (!confirm('Token wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.')) return;
+  if (!confirm(MCP_T.confirm_delete)) return;
   try {
     const r = await fetch('/mcp-setup/tokens/' + id, { method: 'DELETE' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -662,15 +677,15 @@ async function deleteToken(id) {
     if (row) row.remove();
     const container = document.getElementById('token-list-content');
     if (!container.querySelector('.token-manager-row')) {
-      container.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:1rem">Keine aktiven Tokens vorhanden.</p>';
+      container.innerHTML = emptyList();
     }
   } catch(e) {
-    alert('Fehler beim Löschen: ' + e.message);
+    alert(fmt(MCP_T.error_delete, { msg: e.message }));
   }
 }
 
 function escHtml(s) {
-  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 </script>
 {% endblock %}

@@ -295,6 +295,15 @@ impl MutationRoot {
         Ok(true)
     }
 
+    /// Löscht alle gespeicherten Notiz-Übersetzungen; gibt die Anzahl zurück.
+    async fn clear_translation_cache(&self, ctx: &Context<'_>) -> Result<i32> {
+        get_admin(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let n = state.translator.clear().await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        Ok(n as i32)
+    }
+
     async fn approve_proposal(&self, ctx: &Context<'_>, id: u32) -> Result<bool> {
         get_admin(ctx)?;
         let state = ctx.data::<AppState>()?;

@@ -1,69 +1,62 @@
 {% extends "admin_layout.html" %}
 
-{% block page_title %}Gruppen{% endblock %}
+{% block page_title %}{{ tr.admin.tab_groups }}{% endblock %}
 
 {% block content %}
-<h2>Nutzergruppen</h2>
-<p>
-  Gruppen steuern den Zugriff auf Notizen über Queries.<br>
-  Eine Gruppe kann eine Query hinterlegen, die bestimmt, welche Notizen ihre Mitglieder sehen dürfen.
-</p>
+<h2>{{ tr.admin.groups_title }}</h2>
+<p>{{ tr.admin.groups_intro | safe }}</p>
 <p style="font-size:.8rem;margin-top:.3rem">
-  <strong>Query-Syntax</strong> (eine Bedingung pro Zeile, alle müssen zutreffen):<br>
-  <code>feld = wert</code> &nbsp;·&nbsp; <code>feld != wert</code> &nbsp;·&nbsp;
-  <code>feld contains text</code> &nbsp;·&nbsp; <code>feld starts_with prefix</code><br>
-  Spezialfelder: <code>tag</code>, <code>path</code>, <code>title</code> — alle anderen Felder beziehen sich auf Frontmatter-Keys.<br>
-  Beispiele: <code>tag = premium</code> &nbsp;·&nbsp; <code>path starts_with "Projekt/"</code> &nbsp;·&nbsp; <code>published = true</code>
+  {{ tr.admin.query_syntax | safe }}
 </p>
 
 <div class="card" style="margin-top:1rem">
   {% if groups | length == 0 %}
-  <div class="empty-state">Keine Gruppen vorhanden.</div>
+  <div class="empty-state">{{ tr.admin.no_groups_yet }}</div>
   {% else %}
     {% for g in groups %}
     <div class="card-row">
       <div style="display:flex;align-items:center;gap:.8rem;margin-bottom:.6rem">
         <strong>{{ g.name }}</strong>
         <span style="font-size:.78rem;color:#a0a0a8">ID {{ g.id }}</span>
-        <button class="btn btn-danger btn-sm" style="margin-left:auto" onclick="deleteGroup({{ g.id }}, '{{ g.name }}')">Gruppe löschen</button>
+        <button class="btn btn-danger btn-sm" style="margin-left:auto" onclick="deleteGroup({{ g.id }}, '{{ g.name }}')">{{ tr.admin.delete_group }}</button>
       </div>
 
       <!-- Query -->
       <div style="margin-bottom:.8rem">
-        <p style="margin-bottom:.3rem;font-size:.78rem">Zugriffsquery:</p>
+        <p style="margin-bottom:.3rem;font-size:.78rem">{{ tr.admin.access_query }}</p>
         <textarea id="query-{{ g.id }}" class="folder-textarea" rows="4"
-          placeholder="# Leer = kein querybasierter Zugriff&#10;tag = premium&#10;published = true">{{ g.query | default(value="") }}</textarea>
+          placeholder="{{ tr.admin.query_placeholder }}">{{ g.query | default(value="") }}</textarea>
         <div style="display:flex;gap:.4rem;margin-top:.3rem;align-items:center">
-          <button class="btn btn-primary btn-sm" onclick="saveQuery({{ g.id }})">Query speichern</button>
+          <button class="btn btn-primary btn-sm" onclick="saveQuery({{ g.id }})">{{ tr.admin.save_query }}</button>
           <span id="query-status-{{ g.id }}" style="font-size:.78rem;color:#a0a0a8"></span>
         </div>
       </div>
 
       <!-- Members -->
       <div>
-        <p style="margin-bottom:.3rem;font-size:.78rem">Mitglieder:</p>
+        <p style="margin-bottom:.3rem;font-size:.78rem">{{ tr.admin.members }}</p>
         <div id="members-{{ g.id }}" style="display:flex;flex-wrap:wrap;gap:.2rem;margin-bottom:.5rem">
           {% if g.members | length == 0 %}
-            <em style="font-size:.82rem;color:#a0a0a8">Keine Mitglieder</em>
+            <em style="font-size:.82rem;color:#a0a0a8">{{ tr.admin.no_members }}</em>
           {% else %}
             {% for m in g.members %}
             <span class="tag">
               {{ m.username }}
-              <button class="tag-remove" title="Entfernen" onclick="removeGroupMember({{ g.id }}, {{ m.id }}, this)">×</button>
+              <button class="tag-remove" title="{{ tr.common.remove }}" onclick="removeGroupMember({{ g.id }}, {{ m.id }}, this)">×</button>
             </span>
             {% endfor %}
           {% endif %}
         </div>
         <div style="display:flex;gap:.4rem;max-width:380px">
           <select id="add-member-select-{{ g.id }}" class="input-field" style="flex:1;font-size:.82rem">
-            <option value="">— Nutzer hinzufügen —</option>
+            <option value="">{{ tr.admin.add_member_option }}</option>
             {% for u in users %}
             {% if not u.is_admin %}
             <option value="{{ u.id }}">{{ u.username }}</option>
             {% endif %}
             {% endfor %}
           </select>
-          <button class="btn btn-primary btn-sm" onclick="addGroupMember({{ g.id }})">+ Add</button>
+          <button class="btn btn-primary btn-sm" onclick="addGroupMember({{ g.id }})">{{ tr.common.add }}</button>
         </div>
       </div>
     </div>
@@ -72,8 +65,8 @@
 </div>
 
 <div style="display:flex;gap:.5rem;max-width:380px">
-  <input type="text" id="new-group-name" placeholder="Neue Gruppe (z. B. premium)" class="input-field" style="flex:1">
-  <button class="btn btn-primary" onclick="createGroup()">+ Gruppe erstellen</button>
+  <input type="text" id="new-group-name" placeholder="{{ tr.admin.new_group_placeholder }}" class="input-field" style="flex:1">
+  <button class="btn btn-primary" onclick="createGroup()">{{ tr.admin.create_group }}</button>
 </div>
 {% endblock %}
 
@@ -97,9 +90,9 @@ async function saveQuery(id) {
   status.textContent = '…';
   try {
     await gql('mutation($id:Int!,$q:String){update_group(id:$id,query:$q)}', { id, q: query });
-    status.textContent = '✓ Gespeichert';
+    status.textContent = COMMON_T.saved;
     setTimeout(() => { status.textContent = ''; }, 3000);
-  } catch(e) { status.textContent = 'Fehler: ' + e.message; }
+  } catch(e) { status.textContent = COMMON_T.error + ': ' + e.message; }
 }
 
 async function createGroup() {
@@ -109,15 +102,15 @@ async function createGroup() {
   try {
     await gql('mutation($n:String!){create_group(name:$n)}', { n: name });
     location.reload();
-  } catch(e) { alert('Fehler: ' + e.message); }
+  } catch(e) { alert(COMMON_T.error + ': ' + e.message); }
 }
 
 async function deleteGroup(id, name) {
-  if (!confirm(`Gruppe "${name}" wirklich löschen?`)) return;
+  if (!confirm(fmtT(ADMIN_T.confirm_delete_group, { name }))) return;
   try {
     await gql('mutation($id:Int!){delete_group(id:$id)}', { id });
     location.reload();
-  } catch(e) { alert('Fehler: ' + e.message); }
+  } catch(e) { alert(COMMON_T.error + ': ' + e.message); }
 }
 
 async function addGroupMember(groupId) {
@@ -127,14 +120,14 @@ async function addGroupMember(groupId) {
   try {
     await gql('mutation($g:Int!,$u:Int!){add_group_member(group_id:$g,user_id:$u)}', { g: groupId, u: userId });
     location.reload();
-  } catch(e) { alert('Fehler: ' + e.message); }
+  } catch(e) { alert(COMMON_T.error + ': ' + e.message); }
 }
 
 async function removeGroupMember(groupId, userId) {
   try {
     await gql('mutation($g:Int!,$u:Int!){remove_group_member(group_id:$g,user_id:$u)}', { g: groupId, u: userId });
     location.reload();
-  } catch(e) { alert('Fehler: ' + e.message); }
+  } catch(e) { alert(COMMON_T.error + ': ' + e.message); }
 }
 </script>
 {% endblock %}

@@ -10,10 +10,12 @@ mod config;
 mod db;
 mod external_meta;
 mod graphql;
+mod i18n;
 mod parser;
 mod query;
 mod routes;
 mod sorting;
+mod translate;
 mod vault;
 
 pub use config::Config;
@@ -23,12 +25,14 @@ pub use vault::Vault;
 pub struct AppState {
     pub vault: Arc<AsyncRwLock<Vault>>,
     pub config: Arc<Config>,
-    pub tera: Arc<tera::Tera>,
+    pub tera: Arc<i18n::Templates>,
     pub db: sqlx::MySqlPool,
     /// Frontmatter field checked for publish flag; empty = no filter
     pub publish_field: Arc<RwLock<String>>,
     /// Frontmatter field used for group-based access; default "group"
     pub group_field: Arc<RwLock<String>>,
+    /// LibreTranslate client and translation cache for notes.
+    pub translator: Arc<translate::Translator>,
 }
 
 /// Reload vault from disk and apply current group queries.
@@ -64,6 +68,8 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("Could not load config.yml ({}), using env vars", e);
         Config::load().expect("Failed to build config from env vars")
     }));
+
+    i18n::init(&config);
 
     // ── Database ──────────────────────────────────────────────────────────────
     tracing::info!("Connecting to database…");
@@ -110,9 +116,24 @@ async fn main() -> anyhow::Result<()> {
     let vault = Arc::new(AsyncRwLock::new(initial_vault));
 
     // ── Templates ─────────────────────────────────────────────────────────────
-    let tera = Arc::new(build_templates()?);
+    let tera = Arc::new(i18n::Templates(build_templates()?));
 
-    let state = AppState { vault, config: config.clone(), tera, db, publish_field, group_field };
+    // ── Translation ───────────────────────────────────────────────────────────
+    let translator = Arc::new(translate::Translator::new(config.translation.clone(), db.clone()));
+    if translator.enabled() {
+        tracing::info!(
+            "Note translation via LibreTranslate at {} (cache: {})",
+            config.translation.libretranslate_url,
+            if translator.cache_enabled() {
+                format!("{} h", config.translation.cache_ttl_hours)
+            } else {
+                "off".to_string()
+            }
+        );
+        translator.spawn_cleanup();
+    }
+
+    let state = AppState { vault, config: config.clone(), tera, db, publish_field, group_field, translator };
 
     // ── GraphQL schema ────────────────────────────────────────────────────────
     let schema = Arc::new(graphql::build_schema(state.clone()));
@@ -169,9 +190,13 @@ async fn main() -> anyhow::Result<()> {
         // Proposal pages
         .route("/propose/*slug", get(routes::proposals::propose_page))
         .route("/api/proposals", post(routes::proposals::submit_proposal))
+        // Machine translation of a note (fills the cache; the page then reloads)
+        .route("/api/translate", post(routes::translate::translate_note))
         .nest_service("/vault-assets", ServeDir::new(config.server.vault_path.clone()))
         .layer(axum::Extension(schema))
         .layer(middleware::from_fn_with_state(state.clone(), auth::auth_layer))
+        // Outermost of the two, so the login redirect is rendered in the right language too.
+        .layer(middleware::from_fn(i18n::language_layer))
         .layer(
             CorsLayer::new()
                 .allow_origin(tower_http::cors::Any)
@@ -191,6 +216,8 @@ fn build_templates() -> anyhow::Result<tera::Tera> {
     let mut tera = tera::Tera::default();
     tera.add_raw_templates(vec![
         ("base.html",       include_str!("../templates/base.html")),
+        ("lang_switch.html", include_str!("../templates/lang_switch.html")),
+        ("translation_banner.html", include_str!("../templates/translation_banner.html")),
         ("note.html",       include_str!("../templates/note.html")),
         ("canvas.html",     include_str!("../templates/canvas.html")),
         ("excalidraw.html", include_str!("../templates/excalidraw.html")),

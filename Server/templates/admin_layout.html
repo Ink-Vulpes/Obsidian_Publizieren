@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="de" data-theme="dark">
+<html lang="{{ lang }}" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block page_title %}Administration{% endblock %} — {{ site_title }}</title>
+  <title>{% block page_title %}{{ tr.admin.title }}{% endblock %} — {{ site_title }}</title>
   {% block extra_head %}{% endblock %}
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -105,26 +105,44 @@
 
     .section-header { display: flex; align-items: center; gap: .8rem; margin-bottom: 1rem; flex-wrap: wrap; }
     .section-header h2 { margin: 0; }
+    .admin-lang { display: flex; gap: .3rem; margin-left: auto; margin-right: 1rem; }
+    .admin-lang a { color: #a0a0a8; text-decoration: none; font-size: .75rem; padding: .1rem .45rem; border: 1px solid #3d3d3f; border-radius: 999px; }
+    .admin-lang a:hover { color: #ebebec; }
+    .admin-lang + .back-link { margin-left: 0 !important; }
+    .kv-table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+    .kv-table th { text-align: left; font-weight: 600; padding: .35rem .8rem .35rem 0; white-space: nowrap; vertical-align: top; color: #a0a0a8; }
+    .kv-table td { padding: .35rem 0; }
+    .admin-lang a.is-current { color: #fff; background: #7b97aa; border-color: #7b97aa; }
   </style>
+  <script>
+    const ADMIN_T = {{ tr.admin | json_encode() | safe }};
+    const COMMON_T = {{ tr.common | json_encode() | safe }};
+    const fmtT = (s, vars) => Object.keys(vars || {}).reduce((acc, k) => acc.split('{' + k + '}').join(vars[k]), s);
+  </script>
 </head>
 <body>
 <div class="admin-shell">
 
   <div class="admin-topbar">
-    <span class="admin-topbar-title">Administration</span>
-    <a href="/" class="back-link">← Zurück zur Seite</a>
+    <span class="admin-topbar-title">{{ tr.admin.title }}</span>
+    {% if languages | length > 1 %}
+    <nav class="admin-lang" aria-label="{{ tr.lang.choose }}">
+      {% for l in languages %}{% if l.has_ui %}<a href="?lang={{ l.code }}" lang="{{ l.code }}" title="{{ l.name }}"{% if l.code == lang %} class="is-current" aria-current="true"{% endif %}>{{ l.code | upper }}</a>{% endif %}{% endfor %}
+    </nav>
+    {% endif %}
+    <a href="/" class="back-link">{{ tr.admin.back }}</a>
   </div>
 
   <nav class="admin-nav">
     {% if current_user.can_manage_users or current_user.is_admin %}
-    <a href="/admin/users" class="admin-nav-item {% if active_tab == 'users' %}active{% endif %}">Benutzer</a>
+    <a href="/admin/users" class="admin-nav-item {% if active_tab == 'users' %}active{% endif %}">{{ tr.admin.tab_users }}</a>
     {% endif %}
     {% if current_user.is_admin %}
-    <a href="/admin/groups" class="admin-nav-item {% if active_tab == 'groups' %}active{% endif %}">Gruppen</a>
+    <a href="/admin/groups" class="admin-nav-item {% if active_tab == 'groups' %}active{% endif %}">{{ tr.admin.tab_groups }}</a>
     <a href="/admin/proposals" class="admin-nav-item {% if active_tab == 'proposals' %}active{% endif %}">
-      Anträge{% if proposals_count %} <span class="admin-nav-badge">{{ proposals_count }}</span>{% endif %}
+      {{ tr.admin.tab_proposals }}{% if proposals_count %} <span class="admin-nav-badge">{{ proposals_count }}</span>{% endif %}
     </a>
-    <a href="/admin/settings" class="admin-nav-item {% if active_tab == 'settings' %}active{% endif %}">Einstellungen</a>
+    <a href="/admin/settings" class="admin-nav-item {% if active_tab == 'settings' %}active{% endif %}">{{ tr.admin.tab_settings }}</a>
     {% endif %}
   </nav>
 

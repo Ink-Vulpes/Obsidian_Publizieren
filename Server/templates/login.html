@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Anmelden — {{ site_title }}</title>
+  <title>{{ tr.login.title }} — {{ site_title }}</title>
   <style>
     /* Standalone dark design — no external CSS dependency */
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -51,30 +51,39 @@
       border-radius: 6px; padding: .6rem .8rem; color: #55cc88;
       font-size: .88rem; margin-bottom: 1rem;
     }
+    .auth-lang { position: fixed; top: 1rem; right: 1rem; display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; max-width: 60vw; }
+    .auth-lang a { color: #a0a0a8; text-decoration: none; font-size: .8rem; padding: .2rem .5rem; border: 1px solid #3d3d3f; border-radius: 999px; }
+    .auth-lang a:hover { color: #ebebec; border-color: #7b97aa; }
+    .auth-lang a.is-current { color: #fff; background: #7b97aa; border-color: #7b97aa; }
   </style>
 </head>
 <body>
+  {% if languages | length > 1 %}
+  <nav class="auth-lang" aria-label="{{ tr.lang.choose }}">
+    {% for l in languages %}<a href="?lang={{ l.code }}{% if next is defined and next %}&amp;next={{ next | urlencode }}{% endif %}" lang="{{ l.code }}" hreflang="{{ l.code }}" title="{{ l.name }}"{% if l.code == lang %} class="is-current" aria-current="true"{% endif %}>{{ l.code | upper }}</a>{% endfor %}
+  </nav>
+  {% endif %}
   <div class="login-card">
     <a class="login-logo" href="/">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
       <span>{{ site_title }}</span>
     </a>
-    <h2>Anmelden</h2>
+    <h2>{{ tr.login.title }}</h2>
 
-    {% if registered %}<div class="success-msg">Konto erfolgreich erstellt. Jetzt anmelden.</div>{% endif %}
+    {% if registered %}<div class="success-msg">{{ tr.login.registered }}</div>{% endif %}
     {% if error and error != "" %}<div class="error-msg">{{ error }}</div>{% endif %}
 
     <form method="post" action="/login">
       <input type="hidden" name="next" value="{{ next }}">
       <div class="field">
-        <label for="username">Benutzername</label>
+        <label for="username">{{ tr.login.username }}</label>
         <input type="text" id="username" name="username" autofocus autocomplete="username" required>
       </div>
       <div class="field">
-        <label for="password">Passwort</label>
+        <label for="password">{{ tr.login.password }}</label>
         <input type="password" id="password" name="password" autocomplete="current-password" required>
       </div>
-      <button type="submit" class="btn-login">Anmelden</button>
+      <button type="submit" class="btn-login">{{ tr.login.submit }}</button>
     </form>
   </div>
 </body>

@@ -108,6 +108,7 @@ pub async fn run_migrations(pool: &MySqlPool) -> anyhow::Result<()> {
         include_str!("../migrations/009_mcp_permission.sql"),
         include_str!("../migrations/010_mcp_tokens.sql"),
         include_str!("../migrations/011_download_permission.sql"),
+        include_str!("../migrations/012_translation_cache.sql"),
     ] {
         for stmt in sql.split(";\n") {
             let s = stmt.trim();

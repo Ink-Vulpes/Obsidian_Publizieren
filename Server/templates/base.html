@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de" data-theme="dark">
+<html lang="{{ lang }}" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,17 +24,17 @@
 </head>
 <body>
   <!-- Search overlay -->
-  <div id="search-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="Search">
+  <div id="search-overlay" class="hidden" role="dialog" aria-modal="true" aria-label="{{ tr.nav.search_dialog }}">
     <div id="search-backdrop"></div>
     <div id="search-container">
       <div id="search-input-wrap">
         <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-        <input id="search-bar" type="text" placeholder="Search notes…" autocomplete="off" spellcheck="false" aria-label="Search">
-        <kbd id="search-close-key" title="Close">Esc</kbd>
+        <input id="search-bar" type="text" placeholder="{{ tr.nav.search_placeholder }}" autocomplete="off" spellcheck="false" aria-label="{{ tr.nav.search_dialog }}">
+        <kbd id="search-close-key" title="{{ tr.common.close }}">Esc</kbd>
       </div>
       <div id="search-results" role="listbox"></div>
       <div id="search-footer">
-        <a id="search-advanced-link" href="/search">Erweiterte Suche mit Filtern →</a>
+        <a id="search-advanced-link" href="/search">{{ tr.nav.search_advanced_link }}</a>
       </div>
     </div>
   </div>
@@ -45,7 +45,7 @@
       <!-- ── LEFT SIDEBAR ─────────────────────────────── -->
       <aside id="left" class="sidebar left-sidebar">
         <!-- Edge tab: sticks out from the right border, used to collapse/expand -->
-        <button class="sidebar-edge-tab" id="left-sidebar-toggle-btn" aria-label="Seitenleiste ein-/ausklappen" title="Seitenleiste ein-/ausklappen">
+        <button class="sidebar-edge-tab" id="left-sidebar-toggle-btn" aria-label="{{ tr.nav.toggle_left }}" title="{{ tr.nav.toggle_left }}">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
         <div class="sidebar-scroll">
@@ -56,17 +56,17 @@
             <span>{{ site_title }}</span>
           </a>
 
-          <button class="search-trigger" id="search-trigger" aria-label="Search (Ctrl+K)">
+          <button class="search-trigger" id="search-trigger" aria-label="{{ tr.nav.search_shortcut }}">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-            <span>Search…</span>
+            <span>{{ tr.nav.search_button }}</span>
             <kbd>Ctrl K</kbd>
           </button>
-          <a class="sidebar-advanced-search" href="/search">Erweiterte Suche</a>
+          <a class="sidebar-advanced-search" href="/search">{{ tr.nav.advanced_search }}</a>
 
           <div class="sidebar-section">
             <button class="section-header" id="explorer-toggle" aria-expanded="true" aria-controls="explorer-content">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-              Explorer
+              {{ tr.nav.explorer }}
               <svg class="chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
             </button>
             <div id="explorer-content" class="explorer-content"></div>
@@ -80,22 +80,23 @@
                 {{ current_user.username }}
               </span>
               {% if current_user.can_use_mcp or current_user.is_admin %}
-              <a href="/mcp-setup" class="icon-btn" title="MCP Setup">
+              <a href="/mcp-setup" class="icon-btn" title="{{ tr.nav.mcp_setup }}">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24" width="14" height="14"><path d="M15.688 2.343a2.588 2.588 0 00-3.61 0l-9.626 9.44a.863.863 0 01-1.203 0 .823.823 0 010-1.18l9.626-9.44a4.313 4.313 0 016.016 0 4.116 4.116 0 011.204 3.54 4.3 4.3 0 013.609 1.18l.05.05a4.115 4.115 0 010 5.9l-8.706 8.537a.274.274 0 000 .393l1.788 1.754a.823.823 0 010 1.18.863.863 0 01-1.203 0l-1.788-1.753a1.92 1.92 0 010-2.754l8.706-8.538a2.47 2.47 0 000-3.54l-.05-.049a2.588 2.588 0 00-3.607-.003l-7.172 7.034-.002.002-.098.097a.863.863 0 01-1.204 0 .823.823 0 010-1.18l7.273-7.133a2.47 2.47 0 00-.003-3.537z"/><path d="M14.485 4.703a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a4.115 4.115 0 000 5.9 4.314 4.314 0 006.016 0l7.12-6.982a.823.823 0 000-1.18.863.863 0 00-1.204 0l-7.119 6.982a2.588 2.588 0 01-3.61 0 2.47 2.47 0 010-3.54l7.12-6.982z"/></svg>
               </a>
               {% endif %}
               {% if current_user.can_access_admin or current_user.is_admin %}
-              <a href="/admin" class="icon-btn" title="Administration">
+              <a href="/admin" class="icon-btn" title="{{ tr.nav.administration }}">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 0-2.12-.8l-.93 1.61a8 8 0 0 1 1.41.58l1.64-1.39zm-14.14 0l1.64 1.39a8 8 0 0 1 1.41-.58L7.05 4.13a10 10 0 0 0-2.12.8zm14.14 14.14l-1.64-1.39a8 8 0 0 1-1.41.58l.93 1.61a10 10 0 0 0 2.12-.8zm-14.14 0a10 10 0 0 0 2.12.8l.93-1.61a8 8 0 0 1-1.41-.58L4.93 19.07zM20.49 8.5l-1.73 1a8 8 0 0 1 0 5l1.73 1a10 10 0 0 0 0-7zM3.51 8.5a10 10 0 0 0 0 7l1.73-1a8 8 0 0 1 0-5L3.51 8.5zm16.98-2.62l-1.73 1a8 8 0 0 1 .58 1.41l1.61-.93a10 10 0 0 0-.46-.48zm-17 0a10 10 0 0 0-.46.48l1.61.93A8 8 0 0 1 4.24 6.88l-1.73-1zM8.5 20.49l1 1.73a10 10 0 0 0 5 0l1-1.73a8 8 0 0 1-5 .27 8 8 0 0 1-2 0zm0-17l-1-1.73a10 10 0 0 0-5 0L4.51 3.5a8 8 0 0 1 5-.27 8 8 0 0 1 2 0z"/></svg>
               </a>
               {% endif %}
               <form method="post" action="/logout" style="margin:0">
-                <button type="submit" class="icon-btn" title="Abmelden">
+                <button type="submit" class="icon-btn" title="{{ tr.nav.logout }}">
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
                 </button>
               </form>
               {% endif %}
-              <button id="darkmode-toggle" class="icon-btn" aria-label="Toggle dark mode" title="Toggle dark mode">
+              {% include "lang_switch.html" %}
+              <button id="darkmode-toggle" class="icon-btn" aria-label="{{ tr.nav.toggle_dark }}" title="{{ tr.nav.toggle_dark }}">
                 <svg id="icon-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
                 <svg id="icon-moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
               </button>
@@ -111,14 +112,14 @@
         {% set can_export = current_user.can_download and export_available is defined and export_available %}
         {% if can_export or current_user.can_propose %}
         <div class="note-actions-anchor">
-          <div class="note-actions" role="toolbar" aria-label="Notiz-Aktionen">
+          <div class="note-actions" role="toolbar" aria-label="{{ tr.actions.toolbar }}">
             {% if can_export %}
             <div class="note-action-wrap">
-              <button type="button" class="note-action" id="download-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="download-menu" aria-label="Herunterladen" data-tip="Herunterladen">
+              <button type="button" class="note-action" id="download-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="download-menu" aria-label="{{ tr.actions.download }}" data-tip="{{ tr.actions.download }}">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               </button>
               <div class="download-menu" id="download-menu" hidden>
-                <div class="download-menu-title">Herunterladen als</div>
+                <div class="download-menu-title">{{ tr.actions.download_as }}</div>
                 <a href="/export/md/{{ slug | urlencode }}" download>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                   <span>Markdown</span><small>.md</small>
@@ -137,17 +138,17 @@
                 </a>
                 <a href="/export/html/{{ slug | urlencode }}" download>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-                  <span>HTML-Seite</span><small>.html</small>
+                  <span>{{ tr.actions.html_page }}</span><small>.html</small>
                 </a>
                 <a href="/export/zip/{{ slug | urlencode }}" download>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
-                  <span>HTML mit verlinkten Seiten</span><small>.zip</small>
+                  <span>{{ tr.actions.html_zip }}</span><small>.zip</small>
                 </a>
               </div>
             </div>
             {% endif %}
             {% if current_user.can_propose %}
-            <a class="note-action" href="/propose/{{ slug | urlencode }}" aria-label="Änderungsantrag stellen" data-tip="Änderungsantrag stellen">
+            <a class="note-action" href="/propose/{{ slug | urlencode }}" aria-label="{{ tr.actions.propose }}" data-tip="{{ tr.actions.propose }}">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
             </a>
             {% endif %}
@@ -161,7 +162,7 @@
       <!-- ── RIGHT SIDEBAR ─────────────────────────────── -->
       <aside id="right" class="sidebar right-sidebar">
         <!-- Edge tab: sticks out from the left border, used to collapse/expand -->
-        <button class="sidebar-edge-tab" id="right-sidebar-toggle-btn" aria-label="Panel ein-/ausklappen" title="Panel ein-/ausklappen">
+        <button class="sidebar-edge-tab" id="right-sidebar-toggle-btn" aria-label="{{ tr.nav.toggle_right }}" title="{{ tr.nav.toggle_right }}">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
         <div class="sidebar-scroll">
@@ -170,7 +171,7 @@
         <div class="panel toc-panel">
           <div class="panel-header">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-            Table of Contents
+            {{ tr.nav.toc }}
           </div>
           <nav class="toc-nav">
             {% for entry in toc %}
@@ -184,7 +185,7 @@
         <div class="panel backlinks-panel">
           <div class="panel-header">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-            Backlinks
+            {{ tr.nav.backlinks }}
           </div>
           <div class="backlinks-list">
             {% for bl in backlinks %}
@@ -197,7 +198,7 @@
         <div class="panel graph-panel">
           <div class="panel-header">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-            Local Graph
+            {{ tr.nav.local_graph }}
           </div>
           <div id="local-graph"></div>
         </div>
@@ -208,10 +209,10 @@
     </div><!-- /quartz-body -->
 
     <!-- Floating panel controls -->
-    <button class="sidebar-fab left-fab" id="left-fab" aria-label="Navigation öffnen" title="Navigation öffnen">
+    <button class="sidebar-fab left-fab" id="left-fab" aria-label="{{ tr.nav.open_nav }}" title="{{ tr.nav.open_nav }}">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
     </button>
-    <button class="sidebar-fab right-fab" id="right-fab" aria-label="Panels öffnen" title="Panels öffnen">
+    <button class="sidebar-fab right-fab" id="right-fab" aria-label="{{ tr.nav.open_panels }}" title="{{ tr.nav.open_panels }}">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
     </button>
     <div id="sidebar-backdrop"></div>
@@ -219,9 +220,9 @@
     <footer class="site-footer">
       <span>{{ site_title }}</span>
       <span>·</span>
-      <a href="/api/reload" id="reload-link" title="Rescan vault">↻ Reload</a>
+      <a href="/api/reload" id="reload-link" title="{{ tr.nav.reload_title }}">{{ tr.nav.reload }}</a>
       <span>·</span>
-      <a href="https://github.com/Ink-Vulpes/Obsidian_Publizieren" target="_blank" rel="noopener" title="GitHub Repository" class="footer-github">
+      <a href="https://github.com/Ink-Vulpes/Obsidian_Publizieren" target="_blank" rel="noopener" title="{{ tr.nav.github_title }}" class="footer-github">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="14" height="14" style="vertical-align:-2px"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.418 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.009-.868-.013-1.703-2.782.604-3.369-1.342-3.369-1.342-.454-1.155-1.11-1.463-1.11-1.463-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0 1 12 6.836a9.59 9.59 0 0 1 2.504.337c1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.202 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.579.688.481C19.138 20.163 22 16.418 22 12c0-5.523-4.477-10-10-10z"/></svg>
         GitHub
       </a>
@@ -231,6 +232,15 @@
   <script>
     window.__SLUG__ = {{ slug | default(value="") | json_encode() | safe }};
     window.__SITE_TITLE__ = {{ site_title | json_encode() | safe }};
+    window.__LANG__ = {{ lang | json_encode() | safe }};
+    window.__I18N__ = {{ tr.js | json_encode() | safe }};
+    /** Interface string from the locale files; `{name}` placeholders are filled from `vars`. */
+    window.T = function (key, vars) {
+      var s = window.__I18N__[key];
+      if (s == null) return key;
+      if (vars) Object.keys(vars).forEach(function (k) { s = s.split('{' + k + '}').join(vars[k]); });
+      return s;
+    };
   </script>
   {# Page scripts that create embeds (e.g. canvas cards) must run before the embed scripts below. #}
   {% block early_scripts %}{% endblock %}

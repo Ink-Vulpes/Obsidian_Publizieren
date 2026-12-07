@@ -1,0 +1,6 @@
+target/
+local/
+vault/
+.env
+config.yml
+*.excalidraw

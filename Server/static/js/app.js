@@ -235,15 +235,15 @@ document.addEventListener('DOMContentLoaded', function () {
   if (reloadLink) {
     reloadLink.addEventListener('click', async e => {
       e.preventDefault();
-      reloadLink.textContent = '↻ Reloading…';
+      reloadLink.textContent = T('reloading');
       try {
         const res = await fetch('/api/reload');
         const data = await res.json();
-        reloadLink.textContent = `✓ ${data.notes} notes`;
-        setTimeout(() => { reloadLink.textContent = '↻ Reload'; }, 2000);
+        reloadLink.textContent = T('reloaded', { n: data.notes });
+        setTimeout(() => { reloadLink.textContent = T('reload'); }, 2000);
       } catch {
-        reloadLink.textContent = '✗ Error';
-        setTimeout(() => { reloadLink.textContent = '↻ Reload'; }, 2000);
+        reloadLink.textContent = T('reload_error');
+        setTimeout(() => { reloadLink.textContent = T('reload'); }, 2000);
       }
     });
   }
@@ -290,7 +290,7 @@ async function loadFileTree(container) {
       }
     }
   } catch (e) {
-    container.innerHTML = '<p style="font-size:.8rem;color:var(--gray);padding:.5rem">No notes yet.</p>';
+    container.innerHTML = '<p style="font-size:.8rem;color:var(--gray);padding:.5rem">' + T('no_notes') + '</p>';
   }
 }
 

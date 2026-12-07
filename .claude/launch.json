@@ -11,6 +11,15 @@
         "SITE_TITLE": "My Digital Garden",
         "RUST_LOG": "info"
       }
+    },
+    {
+      "name": "local-test",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd Server && CONFIG_PATH=local/config.host.yml cargo run --bin obsidian-publisher"
+      ],
+      "port": 3000
     }
   ]
 }
