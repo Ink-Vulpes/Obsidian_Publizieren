@@ -237,6 +237,89 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   })();
 
+  // ── Report an error (dialog, mailed by POST /api/report) ───────────────────
+  (function initReportDialog() {
+    const btn = document.getElementById('report-btn');
+    const dialog = document.getElementById('report-dialog');
+    if (!btn || !dialog || typeof dialog.showModal !== 'function') return;
+    const form = dialog.querySelector('#report-form');
+    const status = dialog.querySelector('#report-status');
+    const submit = dialog.querySelector('#report-submit');
+    const cancel = dialog.querySelector('.report-foot [data-report-close]');
+    let selection = '';
+
+    function setStatus(text, kind) {
+      status.textContent = text || '';
+      status.className = 'report-status' + (kind ? ' is-' + kind : '');
+    }
+    function setDone(done) {
+      submit.hidden = done;
+      cancel.textContent = done ? cancel.dataset.close : cancel.dataset.cancel;
+      form.querySelectorAll('select, textarea, input').forEach(el => { el.disabled = done; });
+    }
+
+    const selectedText = () => String(window.getSelection() || '').trim().slice(0, 2000);
+    // Read the selection before the click can clear it (keyboard use reads it on click).
+    btn.addEventListener('pointerdown', () => { selection = selectedText(); });
+    btn.addEventListener('click', () => {
+      selection = selection || selectedText();
+      if (submit.hidden) form.reset();
+      setDone(false);
+      setStatus('');
+      if (selection) form.quote.value = selection;
+      selection = '';
+      // A translated page most likely gets a translation report.
+      const kind = form.kind.querySelector('option[value="translation"]');
+      if (kind && !form.message.value && document.querySelector('.translation-banner.translation-done')) {
+        form.kind.value = 'translation';
+      }
+      dialog.showModal();
+      form.message.focus();
+    });
+    dialog.addEventListener('click', e => {
+      // Backdrop clicks land on the dialog itself.
+      if (e.target === dialog || e.target.closest('[data-report-close]')) dialog.close();
+    });
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!form.message.value.trim()) {
+        setStatus(form.message.validationMessage || T('report_failed'), 'error');
+        form.message.focus();
+        return;
+      }
+      if (form.contact.value && !form.contact.checkValidity()) {
+        setStatus(form.contact.validationMessage, 'error');
+        form.contact.focus();
+        return;
+      }
+      submit.disabled = true;
+      setStatus(T('report_sending'));
+      try {
+        const res = await fetch('/api/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            slug: dialog.dataset.slug,
+            kind: form.kind.value,
+            quote: form.quote.value,
+            message: form.message.value,
+            contact: form.contact.value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || T('report_failed'));
+        setStatus(T('report_sent'), 'ok');
+        setDone(true);
+        cancel.focus();
+      } catch (err) {
+        setStatus(err.message || T('report_failed'), 'error');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  })();
+
   // ── Reload link ────────────────────────────────────────────────────────────
   const reloadLink = document.getElementById('reload-link');
   if (reloadLink) {

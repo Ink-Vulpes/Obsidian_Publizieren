@@ -45,3 +45,21 @@ translation:
   # Set cache_enabled: false to translate on every visit (more CPU, always fresh).
   cache_enabled: true
   cache_ttl_hours: 168           # 7 days
+
+# ── Error reports ("Fehler melden") ───────────────────────────────────────────
+# Adds a "report an error" button to the note actions. Reports are mailed to
+# `recipient` through the SMTP server below; the reporter's optional email
+# address is set as Reply-To.
+reports:
+  enabled: false
+  recipient: "you@example.com"   # several: "a@example.com, b@example.com"
+  max_per_hour: 10               # per user
+
+mail:
+  smtp_host: "smtp.example.com"
+  smtp_port: 587
+  security: "starttls"           # starttls (587) | tls (465) | none (local relay only)
+  username: "noreply@example.com"
+  password: "change-me"
+  from: "Obsidian Publisher <noreply@example.com>"
+  # timeout_seconds: 20

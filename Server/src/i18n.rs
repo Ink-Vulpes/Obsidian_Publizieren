@@ -43,6 +43,8 @@ pub struct I18n {
     default: String,
     /// Notes are machine-translated (translation.enabled).
     translates_notes: bool,
+    /// The "report an error" form is configured (shown on notes).
+    reports_enabled: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -122,7 +124,13 @@ impl I18n {
             }
         }
 
-        I18n { locales, offered, default, translates_notes: config.translation.enabled }
+        I18n {
+            locales,
+            offered,
+            default,
+            translates_notes: config.translation.enabled,
+            reports_enabled: config.reports_usable(),
+        }
     }
 
     fn strings(&self, lang: &str) -> &Value {
@@ -185,6 +193,11 @@ fn deep_merge(target: &mut Value, src: &Value) {
         }
         (t, s) => *t = s.clone(),
     }
+}
+
+/// Language used when nothing else decides (also for mails to the admin).
+pub fn default_language() -> String {
+    get().default.clone()
 }
 
 /// Language of the current request (default language outside a request).
@@ -254,6 +267,7 @@ pub fn extend_context(ctx: &mut tera::Context) {
     ctx.insert("tr", get().strings(&lang));
     ctx.insert("languages", &languages());
     ctx.insert("translates_notes", &get().translates_notes);
+    ctx.insert("reports_enabled", &get().reports_enabled);
 }
 
 /// Templates that always render in the request's language.

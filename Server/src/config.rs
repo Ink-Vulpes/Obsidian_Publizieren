@@ -10,6 +10,66 @@ pub struct Config {
     pub i18n: I18nConfig,
     #[serde(default)]
     pub translation: TranslationConfig,
+    #[serde(default)]
+    pub mail: MailConfig,
+    #[serde(default)]
+    pub reports: ReportsConfig,
+}
+
+/// Outgoing mail (SMTP), used for error reports.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(default)]
+pub struct MailConfig {
+    pub smtp_host: String,
+    pub smtp_port: u16,
+    /// `starttls` (usually port 587), `tls` (usually 465) or `none` (local relays only).
+    pub security: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    /// Sender, e.g. `Obsidian Publisher <noreply@example.com>`.
+    pub from: String,
+    pub timeout_seconds: u64,
+}
+
+impl Default for MailConfig {
+    fn default() -> Self {
+        Self {
+            smtp_host: String::new(),
+            smtp_port: 587,
+            security: "starttls".into(),
+            username: None,
+            password: None,
+            from: String::new(),
+            timeout_seconds: 20,
+        }
+    }
+}
+
+/// "Report an error" form on notes; reports are mailed to `recipient`.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(default)]
+pub struct ReportsConfig {
+    pub enabled: bool,
+    /// One address or several separated by commas.
+    pub recipient: String,
+    /// Reports one user may send per hour.
+    pub max_per_hour: u32,
+}
+
+impl Default for ReportsConfig {
+    fn default() -> Self {
+        Self { enabled: false, recipient: String::new(), max_per_hour: 10 }
+    }
+}
+
+impl Config {
+    /// Reports are offered only when they can actually be delivered.
+    pub fn reports_usable(&self) -> bool {
+        self.reports.enabled
+            && !self.reports.recipient.trim().is_empty()
+            && !self.mail.smtp_host.trim().is_empty()
+            && !self.mail.from.trim().is_empty()
+    }
 }
 
 /// Interface language (fixed translations of the site's own pages).
@@ -121,6 +181,8 @@ impl Config {
             },
             i18n: I18nConfig::default(),
             translation: TranslationConfig::default(),
+            mail: MailConfig::default(),
+            reports: ReportsConfig::default(),
         })
     }
 }

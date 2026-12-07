@@ -78,7 +78,8 @@ impl Translator {
 
     pub fn cache_key(source: &str, target: &str, text: &NoteText) -> String {
         let mut h = Sha256::new();
-        h.update(b"v1\0");
+        // Bump when the way notes are prepared for translation changes (v2: emoji kept).
+        h.update(b"v2\0");
         h.update(source.as_bytes());
         h.update(b"\0");
         h.update(target.as_bytes());
@@ -243,11 +244,12 @@ impl Translator {
     }
 
     async fn call_libretranslate(&self, source: &str, target: &str, text: &NoteText) -> anyhow::Result<NoteText> {
-        let (html, kept) = protect(&text.html);
-        let mut q = Vec::with_capacity(2 + text.toc.len());
-        q.push(escape_text(&text.title));
-        q.push(html);
-        q.extend(text.toc.iter().map(|t| escape_text(t)));
+        // Title and headings are plain text: escaped, then protected like the body.
+        let mut protected = Vec::with_capacity(2 + text.toc.len());
+        protected.push(protect(&escape_text(&text.title)));
+        protected.push(protect(&text.html));
+        protected.extend(text.toc.iter().map(|t| protect(&escape_text(t))));
+        let (q, kept): (Vec<String>, Vec<Vec<String>>) = protected.into_iter().unzip();
 
         let mut body = serde_json::json!({
             "q": q,
@@ -287,10 +289,10 @@ impl Translator {
             started.elapsed().as_secs_f32()
         );
 
-        let mut it = parts.into_iter();
-        let title = unescape_text(&it.next().unwrap_or_default());
-        let html = restore(&it.next().unwrap_or_default(), &kept);
-        let toc = it.map(|t| unescape_text(&t)).collect();
+        let mut restored = parts.iter().zip(&kept).map(|(p, k)| restore(p, k));
+        let title = unescape_text(&restored.next().unwrap_or_default());
+        let html = restored.next().unwrap_or_default();
+        let toc = restored.map(|t| unescape_text(&t)).collect();
         Ok(NoteText { title, html, toc })
     }
 }
@@ -300,7 +302,7 @@ impl Translator {
 /// Elements without nesting of the same tag; matched as a whole.
 static KEEP_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r#"(?is)<pre\b.*?</pre\s*>|<script\b.*?</script\s*>|<style\b.*?</style\s*>|<svg\b.*?</svg\s*>|<iframe\b.*?</iframe\s*>|<code\b.*?</code\s*>|<span class="math-inline">.*?</span>|<div class="math-block">.*?</div>"#,
+        r#"(?is)<pre\b.*?</pre\s*>|<script\b.*?</script\s*>|<style\b.*?</style\s*>|<svg\b.*?</svg\s*>|<iframe\b.*?</iframe\s*>|<code\b.*?</code\s*>|<span class="math-inline">.*?</span>|<div class="math-block">.*?</div>|<div class="embed-pdf">.*?</div\s*>"#,
     )
     .unwrap()
 });
@@ -309,6 +311,13 @@ static KEEP_DIV_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r#"(?i)<div class="(?:bases-embed|base-root|excalidraw-embed)\b[^"]*"[^>]*>"#).unwrap()
 });
 static DIV_TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)<div\b|</div\s*>").unwrap());
+/// Emoji, symbols and arrows: LibreTranslate's models lack most of them and emit the
+/// raw UTF-8 bytes instead (`❓` → `<0xE2><0x9D><0x93>`).
+static SYMBOL_RE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"[\p{Extended_Pictographic}\p{So}\p{Emoji_Modifier}\u{FE0E}\u{FE0F}\u{200D}\u{20E3}\u{E0020}-\u{E007F}\u{2190}-\u{21FF}\u{27F0}-\u{27FF}\u{2900}-\u{297F}]+")
+        .unwrap()
+});
+static TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<[^>]*>").unwrap());
 static PLACEHOLDER_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"<span\s+data-keep="(\d+)"\s*>\s*</span>"#).unwrap());
 
@@ -352,7 +361,25 @@ pub fn protect(html: &str) -> (String, Vec<String>) {
             p
         })
         .into_owned();
-    (out, kept)
+
+    // Symbols only in text, never inside a tag's attributes.
+    let mut result = String::with_capacity(out.len());
+    let mut last = 0;
+    let mut keep_symbols = |text: &str, result: &mut String| {
+        let replaced = SYMBOL_RE.replace_all(text, |c: &regex::Captures| {
+            let p = placeholder(kept.len());
+            kept.push(c[0].to_string());
+            p
+        });
+        result.push_str(&replaced);
+    };
+    for tag in TAG_RE.find_iter(&out) {
+        keep_symbols(&out[last..tag.start()], &mut result);
+        result.push_str(tag.as_str());
+        last = tag.end();
+    }
+    keep_symbols(&out[last..], &mut result);
+    (result, kept)
 }
 
 /// Puts the kept parts back; nested placeholders are resolved too.
@@ -394,6 +421,21 @@ mod tests {
         let (p, kept) = protect(html);
         assert!(!p.contains("x = 1") && !p.contains("a^2") && !p.contains("Tabelle"));
         assert!(p.contains("Hallo") && p.contains("Ende"));
+        assert_eq!(restore(&p, &kept), html);
+    }
+
+    #[test]
+    fn protects_emoji_in_text_only() {
+        let html = concat!(
+            r#"<p><strong>❓ Wie viele?</strong> Viele 👍🏽 – 🇩🇪 ↩ ❤️ a → b</p>"#,
+            r#"<img alt="😀 Bild" src="a.png">"#,
+            r#"<div class="embed-pdf"><a href="/x.pdf">📄 04 Anderes/Anhang.pdf</a></div>"#
+        );
+        let (p, kept) = protect(html);
+        assert!(!p.contains('❓') && !p.contains('👍') && !p.contains('🇩') && !p.contains("❤") && !p.contains('→'));
+        assert!(!p.contains("Anderes"), "file names stay untranslated");
+        assert!(p.contains(r#"alt="😀 Bild""#), "attributes are left alone");
+        assert!(p.contains("Wie viele?") && p.contains("Viele"));
         assert_eq!(restore(&p, &kept), html);
     }
 

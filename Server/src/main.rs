@@ -13,6 +13,7 @@ mod graphql;
 mod i18n;
 mod parser;
 mod query;
+mod report;
 mod routes;
 mod sorting;
 mod translate;
@@ -33,6 +34,8 @@ pub struct AppState {
     pub group_field: Arc<RwLock<String>>,
     /// LibreTranslate client and translation cache for notes.
     pub translator: Arc<translate::Translator>,
+    /// Mails "report an error" submissions (SMTP).
+    pub reporter: Arc<report::Reporter>,
 }
 
 /// Reload vault from disk and apply current group queries.
@@ -133,7 +136,10 @@ async fn main() -> anyhow::Result<()> {
         translator.spawn_cleanup();
     }
 
-    let state = AppState { vault, config: config.clone(), tera, db, publish_field, group_field, translator };
+    // ── Error reports (mail) ──────────────────────────────────────────────────
+    let reporter = Arc::new(report::Reporter::new(&config));
+
+    let state = AppState { vault, config: config.clone(), tera, db, publish_field, group_field, translator, reporter };
 
     // ── GraphQL schema ────────────────────────────────────────────────────────
     let schema = Arc::new(graphql::build_schema(state.clone()));
@@ -192,6 +198,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/proposals", post(routes::proposals::submit_proposal))
         // Machine translation of a note (fills the cache; the page then reloads)
         .route("/api/translate", post(routes::translate::translate_note))
+        // "Report an error" form on notes (mailed to reports.recipient)
+        .route("/api/report", post(routes::report::submit_report))
         .nest_service("/vault-assets", ServeDir::new(config.server.vault_path.clone()))
         .layer(axum::Extension(schema))
         .layer(middleware::from_fn_with_state(state.clone(), auth::auth_layer))
@@ -217,6 +225,7 @@ fn build_templates() -> anyhow::Result<tera::Tera> {
     tera.add_raw_templates(vec![
         ("base.html",       include_str!("../templates/base.html")),
         ("lang_switch.html", include_str!("../templates/lang_switch.html")),
+        ("report_dialog.html", include_str!("../templates/report_dialog.html")),
         ("translation_banner.html", include_str!("../templates/translation_banner.html")),
         ("note.html",       include_str!("../templates/note.html")),
         ("canvas.html",     include_str!("../templates/canvas.html")),
