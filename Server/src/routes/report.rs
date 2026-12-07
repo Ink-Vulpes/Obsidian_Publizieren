@@ -1,4 +1,5 @@
-//! `POST /api/report` — mails an error report about a note to the configured address.
+//! `POST /api/report` — mails an error report about a note, or about any other page of
+//! the site, to the configured address.
 
 use axum::{
     extract::{Extension, Json, State},
@@ -22,7 +23,15 @@ const MAX_QUOTE: usize = 2000;
 
 #[derive(Deserialize)]
 pub struct ReportBody {
+    /// The note the report is about; empty for other pages (search, MCP setup, …).
+    #[serde(default)]
     pub slug: String,
+    /// Path and query of the page (`/search?tag=x`), used when there is no note.
+    #[serde(default)]
+    pub page: String,
+    /// Title of that page as shown in the browser.
+    #[serde(default)]
+    pub title: String,
     #[serde(default)]
     pub kind: String,
     #[serde(default)]
@@ -42,6 +51,24 @@ fn clip(s: &str, max: usize) -> String {
     s.trim().chars().take(max).collect()
 }
 
+/// A site-relative page path (`/search?q=x`); anything else is refused.
+fn site_path(page: &str) -> Option<String> {
+    let page = page.trim();
+    let ok = page.starts_with('/')
+        && !page.starts_with("//")
+        && !page.starts_with("/\\")
+        && page.len() <= 1000
+        && !page.chars().any(|c| c.is_control() || c.is_whitespace());
+    ok.then(|| page.to_string())
+}
+
+/// What the report is about: a note the user can see, or another page of the site.
+struct Subject {
+    title: String,
+    note_path: Option<String>,
+    url: String,
+}
+
 pub async fn submit_report(
     State(state): State<AppState>,
     Extension(user): Extension<CurrentUser>,
@@ -51,13 +78,29 @@ pub async fn submit_report(
     if !state.reporter.enabled() {
         return error(StatusCode::SERVICE_UNAVAILABLE, "error_disabled");
     }
-    let entry = {
+    let base = state.config.server.base_url.trim_end_matches('/').to_string();
+    let language = normalize(&current());
+    let subject = if !body.slug.is_empty() {
         let vault = state.vault.read().await;
         match vault.notes.get(&body.slug) {
-            Some(e) if crate::routes::api::note_visible(e, &user, &state) => e.clone(),
+            Some(e) if crate::routes::api::note_visible(e, &user, &state) => Subject {
+                title: e.title.clone(),
+                note_path: Some(e.path.clone()),
+                url: format!(
+                    "{base}/note/{}?lang={language}",
+                    e.slug.split('/').map(|p| urlencoding::encode(p).into_owned()).collect::<Vec<_>>().join("/")
+                ),
+            },
             _ => return error(StatusCode::NOT_FOUND, "error_note"),
         }
+    } else {
+        let Some(path) = site_path(&body.page) else {
+            return error(StatusCode::BAD_REQUEST, "error_page");
+        };
+        let title = clip(&body.title, 200);
+        Subject { title: if title.is_empty() { path.clone() } else { title }, note_path: None, url: format!("{base}{path}") }
     };
+    let about = subject.note_path.clone().unwrap_or_else(|| subject.url.clone());
 
     let message = clip(&body.message, MAX_MESSAGE);
     if message.is_empty() {
@@ -75,21 +118,14 @@ pub async fn submit_report(
     }
 
     let kind = if KINDS.contains(&body.kind.as_str()) { body.kind.clone() } else { "other".into() };
-    let language = normalize(&current());
-    let url = format!(
-        "{}/note/{}?lang={}",
-        state.config.server.base_url.trim_end_matches('/'),
-        entry.slug.split('/').map(|p| urlencoding::encode(p).into_owned()).collect::<Vec<_>>().join("/"),
-        language
-    );
     let report = Report {
         kind,
         message,
         quote: clip(&body.quote, MAX_QUOTE),
         contact,
-        note_title: entry.title.clone(),
-        note_path: entry.path.clone(),
-        url,
+        title: subject.title,
+        note_path: subject.note_path,
+        url: subject.url,
         username: user.username.clone(),
         language,
         // Helps with technical and display errors.
@@ -98,12 +134,28 @@ pub async fn submit_report(
 
     match state.reporter.send(&report).await {
         Ok(()) => {
-            tracing::info!("Error report on \"{}\" by {} sent", entry.path, user.username);
+            tracing::info!("Error report on \"{about}\" by {} sent", user.username);
             Json(json!({ "ok": true })).into_response()
         }
         Err(e) => {
-            tracing::error!("Error report on \"{}\" by {}: {e:#}", entry.path, user.username);
+            tracing::error!("Error report on \"{about}\" by {}: {e:#}", user.username);
             error(StatusCode::BAD_GATEWAY, "error_send")
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_site_paths_are_accepted() {
+        assert_eq!(site_path("/search?tag=rust&tagops=and").as_deref(), Some("/search?tag=rust&tagops=and"));
+        assert!(site_path("https://evil.example/").is_none());
+        assert!(site_path("//evil.example/").is_none());
+        assert!(site_path(r"/\evil.example/").is_none());
+        assert!(site_path("/a\nBcc: x").is_none());
+        assert!(site_path("/a b").is_none());
+        assert!(site_path("").is_none());
     }
 }

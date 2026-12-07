@@ -87,6 +87,29 @@
   --background-modifier-border: var(--ctp-surface0);
   --background-modifier-form-field: var(--bg-card);
   --font-monospace: var(--font-mono);
+  /* More Obsidian names, for DataviewJS scripts written for Obsidian */
+  --text-accent: var(--secondary);
+  --text-accent-hover: var(--tertiary);
+  --text-faint: var(--ctp-overlay0);
+  --text-on-accent: var(--light);
+  --text-error: var(--ctp-red);
+  --text-success: var(--ctp-green);
+  --text-warning: var(--ctp-yellow);
+  --text-highlight-bg: var(--text-hl);
+  --interactive-accent-hover: var(--tertiary);
+  --interactive-normal: var(--ctp-surface0);
+  --interactive-hover: var(--ctp-surface1);
+  --background-primary-alt: var(--bg-sidebar);
+  --background-secondary-alt: var(--bg-page);
+  --background-modifier-hover: var(--ctp-surface0);
+  --background-modifier-active-hover: var(--highlight);
+  --background-modifier-error: color-mix(in srgb, var(--ctp-red) 15%, transparent);
+  --background-modifier-success: color-mix(in srgb, var(--ctp-green) 15%, transparent);
+  --font-text-size: 1rem;
+  --font-ui-small: 0.85rem;
+  --font-ui-smaller: 0.75rem;
+  --radius-s: 4px;
+  --radius-m: var(--radius);
 }
 
 /* ── Variables: Dark (Catppuccin Mocha) ──────── */
@@ -1753,6 +1776,26 @@ body.right-collapsed .right-sidebar .sidebar-scroll { display: none; }
 }
 .dataview-table td { padding: 5px 10px; border-bottom: 1px solid var(--lightgray); }
 .dataview-table tr:last-child td { border-bottom: none; }
+/* DataviewJS (rendered in the browser by dataviewjs.js) */
+.dataviewjs { margin: 0.5rem 0 1rem; }
+.dataviewjs-src { display: none !important; }
+.dataviewjs > :first-child { margin-top: 0; }
+.dataview-table-wrap { overflow-x: auto; }
+.dataview-inline-list { margin: 0; padding-left: 1.1rem; }
+.dataview-inline-list li { margin: 0; }
+.dataview-tasks .dataview-task-file { margin: 0.75rem 0 0.25rem; font-size: 0.95rem; }
+.dataview-task-list { list-style: none; padding-left: 0.2rem; margin: 0.25rem 0; }
+.dataview-task-list .task-list-item.is-checked { color: var(--gray); text-decoration: line-through; }
+.dataview-embed { max-width: 100%; border-radius: var(--radius); }
+.dataview-loading { font-size: 0.85rem; color: var(--gray); }
+.dataview-error {
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--ctp-red);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ctp-red) 10%, transparent);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+}
 .dataview-notice {
   background: var(--highlight);
   border-left: 3px solid var(--ctp-peach);

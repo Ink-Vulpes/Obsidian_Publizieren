@@ -17,7 +17,7 @@ A Rust web server that renders an Obsidian vault in the browser. Notes are read 
 - **Canvas** (`.canvas`) — interactive viewer with pan and zoom
 - **Excalidraw** (`.excalidraw`) — rendered with the Excalifont
 - **Bases** (`.base` files and embedded `base` blocks) — interactive tables with filters and sorting
-- **Dataview** — ` ```dataview ` query blocks are rendered as lists and tables (`dataviewjs` shows a placeholder)
+- **Dataview** — ` ```dataview ` query blocks are rendered as lists and tables; ` ```dataviewjs ` blocks run in the reader's browser with a Dataview-compatible `dv` API (`dv.pages`, `dv.table`, `dv.list`, `dv.taskList`, `dv.view`, …) over the notes that reader may see. Not available: Obsidian's `app` object, `dv.io`, `dv.execute` and checking off tasks
 - **Metadata sidebar** — frontmatter values, with wikilinks and Markdown links resolved to clickable links
 - **Languages** — the interface (menus, login, admin area, MCP guide) has fixed German and English translations; notes can be machine-translated via [LibreTranslate](https://libretranslate.com), clearly marked as automatic and cached for a configurable time
 

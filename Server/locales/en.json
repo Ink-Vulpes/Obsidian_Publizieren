@@ -205,7 +205,9 @@
     "button": "Report an error",
     "title": "Report an error",
     "intro": "Did you notice an error in this note? Describe it briefly – the report is sent to the site operator by email.",
+    "intro_page": "Did you notice an error on this page? Describe it briefly – the report is sent to the site operator by email.",
     "note_label": "Note",
+    "page_label": "Page",
     "kind_label": "Type of error",
     "kind_content": "Content error",
     "kind_translation": "Translation error",
@@ -222,7 +224,9 @@
     "submit": "Send report",
     "mail_subject": "[{site}] Error report: {title}",
     "mail_intro": "{user} reported an error in a note.",
+    "mail_intro_page": "{user} reported an error on a page.",
     "mail_note": "Note",
+    "mail_page": "Page",
     "mail_url": "Link",
     "mail_kind": "Type",
     "mail_language": "Language shown",
@@ -233,6 +237,7 @@
     "mail_message": "Description",
     "error_disabled": "Error reports are not set up on this server.",
     "error_note": "The note was not found.",
+    "error_page": "The page could not be identified.",
     "error_message": "Please describe the error.",
     "error_contact": "The email address is not valid.",
     "error_limit": "You have already sent many reports in the last hour. Please try again later.",
@@ -540,6 +545,13 @@
     "report_failed": "The report could not be sent.",
     "op_and": "AND",
     "op_or": "OR",
-    "op_toggle": "Connection to the previous entry: {op} – click for {other}"
+    "op_toggle": "Connection to the previous entry: {op} – click for {other}",
+    "dvjs_loading": "Running DataviewJS …",
+    "dvjs_error": "DataviewJS error:",
+    "dvjs_index_failed": "The note data could not be loaded (HTTP {status}).",
+    "dvjs_luxon_failed": "The date library (Luxon) could not be loaded.",
+    "dvjs_bad_source": "Invalid source for dv.pages(): {source}",
+    "dvjs_view_missing": "dv.view: script \"{path}\" not found.",
+    "dvjs_unsupported": "{name} is not supported on this site."
   }
 }

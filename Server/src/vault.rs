@@ -639,7 +639,7 @@ pub fn extract_tags(content: &str) -> Vec<String> {
         }
     }
 
-    for cap in INLINE_TAG_RE.captures_iter(content) {
+    for cap in INLINE_TAG_RE.captures_iter(&without_code(content)) {
         tags.push(cap[1].to_string());
     }
 
@@ -648,9 +648,34 @@ pub fn extract_tags(content: &str) -> Vec<String> {
     tags
 }
 
+/// Content with fenced code blocks and inline code blanked out: like Obsidian, tags and
+/// links written inside code (e.g. a DataviewJS script) do not count.
+fn without_code(content: &str) -> String {
+    static INLINE_CODE_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"`[^`\n]+`").unwrap());
+    let mut out = String::with_capacity(content.len());
+    let mut fence: Option<String> = None;
+    for line in content.lines() {
+        let trimmed = line.trim_start();
+        match &fence {
+            Some(f) => {
+                if trimmed.starts_with(f.as_str()) {
+                    fence = None;
+                }
+            }
+            None if trimmed.starts_with("```") || trimmed.starts_with("~~~") => {
+                let marker: String = trimmed.chars().take_while(|c| *c == '`' || *c == '~').collect();
+                fence = Some(marker);
+            }
+            None => out.push_str(&INLINE_CODE_RE.replace_all(line, " ")),
+        }
+        out.push('\n');
+    }
+    out
+}
+
 pub fn extract_wikilinks(content: &str) -> Vec<String> {
     WIKILINK_RE
-        .captures_iter(content)
+        .captures_iter(&without_code(content))
         .map(|c| c[1].trim().to_string())
         .collect()
 }
@@ -707,6 +732,13 @@ fn strip_markdown(content: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn code_does_not_count_for_tags_and_links() {
+        let note = "Text #echt [[Echt]]\n```dataviewjs\ndv.pages(\"#rust\"); // [[Alpha]]\n```\nInline `#auch-nicht [[Beta]]` ende\n";
+        assert_eq!(super::extract_tags(note), vec!["echt".to_string()]);
+        assert_eq!(super::extract_wikilinks(note), vec!["Echt".to_string()]);
+    }
+
     use super::*;
 
     fn vault_with(files: &[(&str, &str)]) -> (Vault, PathBuf) {

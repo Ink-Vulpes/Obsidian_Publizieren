@@ -73,7 +73,7 @@ pub fn parse_markdown(
 
     // Render dataview and base blocks before other processing
     let mut slots = HtmlSlots::default();
-    let body = &crate::parser::dataview::render_dataview_blocks(body, vault);
+    let body = &crate::parser::dataview::render_dataview_blocks(body, vault, visible, source_slug, &mut |html| slots.hold(html));
     let body = &crate::parser::bases::render_base_blocks(body, vault, visible, source_slug, &mut |html| slots.hold(html));
     // Protect math expressions BEFORE comrak so _ * < > are not mangled
     let (body_no_math, math_slots) = protect_math(body);
@@ -106,7 +106,7 @@ pub fn parse_markdown(
     }
 }
 
-fn split_frontmatter(content: &str) -> (Option<&str>, &str) {
+pub fn split_frontmatter(content: &str) -> (Option<&str>, &str) {
     let c = content.trim_start_matches('\u{feff}');
     if !c.starts_with("---") {
         return (None, c);

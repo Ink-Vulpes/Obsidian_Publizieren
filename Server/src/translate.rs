@@ -306,9 +306,10 @@ static KEEP_RE: Lazy<Regex> = Lazy::new(|| {
     )
     .unwrap()
 });
-/// Interactive embeds (their scripts rebuild them from data anyway); matched with nesting.
+/// Interactive embeds (their scripts rebuild them from data anyway) and DataviewJS code;
+/// matched with nesting.
 static KEEP_DIV_RE: Lazy<Regex> = Lazy::new(|| {
-    Regex::new(r#"(?i)<div class="(?:bases-embed|base-root|excalidraw-embed)\b[^"]*"[^>]*>"#).unwrap()
+    Regex::new(r#"(?i)<div class="(?:bases-embed|base-root|excalidraw-embed|dataviewjs)\b[^"]*"[^>]*>"#).unwrap()
 });
 static DIV_TAG_RE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)<div\b|</div\s*>").unwrap());
 /// Emoji, symbols and arrows: LibreTranslate's models lack most of them and emit the

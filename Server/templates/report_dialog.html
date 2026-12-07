@@ -1,9 +1,11 @@
-{# "Report an error" in the floating note actions; the form is mailed via POST /api/report. #}
+{# "Report an error" in the floating actions of every page; mailed via POST /api/report.
+   On notes the report names the note (`slug`), elsewhere the page address. #}
+{% set report_on_note = slug is defined and slug %}
 <div class="note-action-wrap">
   <button type="button" class="note-action" id="report-btn" aria-haspopup="dialog" aria-label="{{ tr.report.button }}" data-tip="{{ tr.report.button }}">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
   </button>
-  <dialog class="report-dialog" id="report-dialog" aria-labelledby="report-title" data-slug="{{ slug }}">
+  <dialog class="report-dialog" id="report-dialog" aria-labelledby="report-title" data-slug="{% if report_on_note %}{{ slug }}{% endif %}">
     <form id="report-form" novalidate>
       <header class="report-head">
         <h2 id="report-title">{{ tr.report.title }}</h2>
@@ -11,16 +13,15 @@
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </header>
-      <p class="report-intro">{{ tr.report.intro }}</p>
-      {% if page_title is defined and page_title %}
-      <p class="report-note"><span>{{ tr.report.note_label }}:</span> <strong>{{ page_title }}</strong></p>
-      {% endif %}
+      <p class="report-intro">{% if report_on_note %}{{ tr.report.intro }}{% else %}{{ tr.report.intro_page }}{% endif %}</p>
+      <p class="report-note"><span>{% if report_on_note %}{{ tr.report.note_label }}{% else %}{{ tr.report.page_label }}{% endif %}:</span>
+        <strong id="report-subject">{% if page_title is defined and page_title %}{{ page_title }}{% endif %}</strong></p>
 
       <div class="report-fields">
         <label for="report-kind">{{ tr.report.kind_label }}</label>
         <select id="report-kind" name="kind">
           <option value="content">{{ tr.report.kind_content }}</option>
-          {% if translates_notes %}<option value="translation">{{ tr.report.kind_translation }}</option>{% endif %}
+          {% if translates_notes and report_on_note %}<option value="translation">{{ tr.report.kind_translation }}</option>{% endif %}
           <option value="display">{{ tr.report.kind_display }}</option>
           <option value="technical">{{ tr.report.kind_technical }}</option>
           <option value="other">{{ tr.report.kind_other }}</option>

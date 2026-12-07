@@ -174,6 +174,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/search", get(routes::note::search_page))
         .route("/api/graph", get(routes::api::graph_data))
         .route("/api/search", get(routes::api::search))
+        // Page index for DataviewJS blocks (dv.pages()), filtered by the reader's rights
+        .route("/api/dataview/pages", get(routes::dataview::pages))
         .route("/api/files", get(routes::api::file_list))
         .route("/api/upload", post(routes::api::upload_files)
             .layer(DefaultBodyLimit::max(500 * 1024 * 1024)))

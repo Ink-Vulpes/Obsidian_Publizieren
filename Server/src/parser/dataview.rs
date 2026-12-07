@@ -1,7 +1,16 @@
 use crate::vault::{NoteEntry, Vault};
 
 /// Replace all ```dataview and ```dataviewjs blocks in `content` with rendered HTML.
-pub fn render_dataview_blocks(content: &str, vault: &Vault) -> String {
+/// DQL queries run here and only list notes the reader can see; DataviewJS blocks become
+/// containers that `static/js/dataviewjs.js` runs in the browser. `hold` keeps the HTML
+/// away from the Markdown passes that follow (wikilinks, math, highlights).
+pub fn render_dataview_blocks(
+    content: &str,
+    vault: &Vault,
+    visible: &dyn Fn(&NoteEntry) -> bool,
+    source_slug: &str,
+    hold: &mut dyn FnMut(String) -> String,
+) -> String {
     let mut result = String::with_capacity(content.len());
     let mut rest = content;
 
@@ -16,11 +25,11 @@ pub fn render_dataview_blocks(content: &str, vault: &Vault) -> String {
         if let Some(end) = body_start.find("\n```") {
             let query = body_start[..end].trim();
             let rendered = if is_js {
-                dataviewjs_placeholder()
+                dataviewjs_block(&body_start[..end], source_slug)
             } else {
-                execute_query(query, vault)
+                execute_query(query, vault, visible)
             };
-            result.push_str(&rendered);
+            result.push_str(&hold(rendered));
             rest = &body_start[end + 4..]; // skip \n```
         } else {
             // No closing fence — emit as-is and stop
@@ -32,13 +41,18 @@ pub fn render_dataview_blocks(content: &str, vault: &Vault) -> String {
     result
 }
 
-fn dataviewjs_placeholder() -> String {
-    r#"<div class="dataview-notice">⚠ DataviewJS wird auf dem Server nicht unterstützt.</div>"#.to_string()
+/// The script stays as escaped text; the browser reads it back with `textContent`.
+fn dataviewjs_block(code: &str, source_slug: &str) -> String {
+    format!(
+        "<div class=\"dataviewjs\" data-source=\"{}\"><pre class=\"dataviewjs-src\" hidden>{}</pre></div>",
+        html_escape(source_slug),
+        html_escape(code.trim_matches(['\n', '\r']))
+    )
 }
 
 // ── Query executor ────────────────────────────────────────────────────────────
 
-fn execute_query(query: &str, vault: &Vault) -> String {
+fn execute_query(query: &str, vault: &Vault, visible: &dyn Fn(&NoteEntry) -> bool) -> String {
     let upper = query.to_uppercase();
 
     let qtype = if upper.starts_with("TABLE") {
@@ -66,7 +80,7 @@ fn execute_query(query: &str, vault: &Vault) -> String {
     let mut notes: Vec<&NoteEntry> = vault
         .notes
         .values()
-        .filter(|n| n.kind == crate::vault::NoteKind::Markdown)
+        .filter(|n| n.kind == crate::vault::NoteKind::Markdown && visible(n))
         .collect();
 
     // FROM filter
