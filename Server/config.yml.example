@@ -22,3 +22,26 @@ admin:
   # Change the password immediately after first login!
   username: "admin"
   password: "changeme"
+
+# ── Languages ─────────────────────────────────────────────────────────────────
+# The site's own pages (menus, login, admin area, MCP guide …) have fixed
+# translations in locales/<lang>.json. Visitors switch with ?lang=xx (remembered
+# in a cookie); otherwise the browser's Accept-Language decides.
+i18n:
+  default_language: "de"
+  # Optional folder with extra or overriding <lang>.json files.
+  # locales_dir: "/app/locales-extra"
+
+# ── Note translation (LibreTranslate) ─────────────────────────────────────────
+# Notes are machine-translated on demand; the page always says so.
+translation:
+  enabled: false
+  libretranslate_url: "http://libretranslate:5000"
+  # api_key: ""                  # only if your LibreTranslate instance needs one
+  source_language: "de"          # language of the notes (frontmatter `lang` overrides per note)
+  languages: ["en"]              # target languages offered in the switcher
+  timeout_seconds: 120
+  # Keep translations so a note is only translated once per cache period.
+  # Set cache_enabled: false to translate on every visit (more CPU, always fresh).
+  cache_enabled: true
+  cache_ttl_hours: 168           # 7 days

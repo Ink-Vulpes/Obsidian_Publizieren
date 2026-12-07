@@ -1,23 +1,21 @@
 # Obsidian Publisher
 
-A self-hosted system for publishing Obsidian vaults as a website — with authentication, user management, groups, and direct sync integration via an Obsidian plugin.
+A self-hosted alternative to Obsidian Publish: a Rust web server renders your vault as a website, and an Obsidian plugin keeps the vault in sync with it. Who sees what is controlled per user — with a publish flag in the frontmatter, groups, and fine-grained permissions.
 
 ```
-obsidian-publisher/
-├── Server/        Rust/Axum web server + MySQL
-└── Client/        Obsidian plugin (TypeScript)
+Obsidian_Publizieren/
+├── Server/                       Rust/Axum web server + MySQL (Docker image)
+└── Client/obsidian-publisher/    Obsidian plugin (TypeScript)
 ```
 
 ---
 
-## Overview
+## What you get
 
-| Component | Description |
-|-----------|-------------|
-| **Server** | Renders the vault as a website with explorer, graph, search, and admin panel |
-| **Plugin** | Syncs the local vault with the server directly from Obsidian |
-
-This system replaces cloud services like Obsidian Publish with a fully self-controlled solution.
+| Component | What it does |
+|-----------|--------------|
+| **Server** | Renders notes, canvases, Excalidraw drawings and Bases in the browser — with explorer, backlinks, graph, full-text and advanced search, note export (PDF, DOCX, ODT, HTML, Markdown, ZIP), edit proposals, an admin area, a GraphQL API and an MCP endpoint for AI assistants. The interface is available in German and English; notes can be machine-translated via LibreTranslate (marked as automatic, cached). |
+| **Plugin** | Two-way, checksum-based sync between your local vault and the server, a pending-changes panel with git-style conflict merge, auto-sync, publish toggle, admin panel and proposal review — directly inside Obsidian. |
 
 ---
 
@@ -27,37 +25,57 @@ This system replaces cloud services like Obsidian Publish with a fully self-cont
 
 ```bash
 cd Server
-cp config.yml.example config.yml   # adjust configuration
+cp config.yml.example config.yml   # set session_secret, admin password, base_url
 docker compose up -d
 ```
 
-→ **http://localhost:3000**
+The bundled `docker-compose.yml` runs the web server, MySQL 8 and Caddy (automatic HTTPS). For production, put your domain into `Caddyfile` and `base_url`. Without a domain the server is reachable locally at **http://localhost:3000** — see [Server → Quick start](Server/README.md#quick-start-with-docker).
+
+Log in with the admin account from `config.yml` and change its password.
 
 ### 2. Install the plugin
 
-Download the latest release from [GitHub Releases](https://github.com/Ink-Vulpes/Obsidian_Publizieren/releases) and place the files in your vault's plugin folder:
+Download `main.js`, `manifest.json` and `styles.css` from the latest [`plugin-v*` release](https://github.com/Ink-Vulpes/Obsidian_Publizieren/releases) and put them into:
 
 ```
 <vault>/.obsidian/plugins/obsidian-publisher/
-├── main.js
-└── manifest.json
 ```
 
-Then in Obsidian: **Settings → Community Plugins → Obsidian Publisher** — enable and enter your server URL and credentials.
+Enable **Publizieren** under **Settings → Community plugins**, then enter the server URL, username and password in the plugin settings and click **Verbindung testen** (test connection).
+
+### 3. Publish
+
+Set `published: true` in the frontmatter of the notes you want to share (the field name is configurable) and sync. Admins see every note; other users see only published notes they have access to.
 
 ---
 
 ## Documentation
 
-- [Server →](Server/README.md) — Docker setup, configuration, API reference, users & permissions
-- [Plugin →](Client/obsidian-publisher/README.md) — installation, commands, ribbon icons, admin modal
+- [**Server**](Server/README.md) — features, Docker setup, configuration, languages & translation, local test server, visibility rules, permissions, groups, export, MCP, GraphQL API
+- [**Plugin**](Client/obsidian-publisher/README.md) — installation, settings, sync behaviour, commands, admin panel
+
+---
+
+## Releases
+
+| What | Trigger | Result |
+|------|---------|--------|
+| Server image | push to `master` (or a `server-v*` tag) | `ghcr.io/ink-vulpes/obsidian-publisher:latest` and `:sha-…` |
+| Plugin | tag `plugin-v<version>` | GitHub release with `main.js`, `manifest.json`, `styles.css` |
 
 ---
 
 ## Tech stack
 
-| Layer      | Technology                                   |
-|------------|----------------------------------------------|
-| Server     | Rust · Axum · Tera · sqlx · MySQL 8          |
-| Plugin     | TypeScript · Obsidian API · esbuild          |
-| Deployment | Docker · Docker Compose · ghcr.io            |
+| Layer      | Technology |
+|------------|------------|
+| Server     | Rust · Axum · Tera · comrak · async-graphql · sqlx · MySQL 8 |
+| Translation | LibreTranslate (optional) |
+| Export     | pandoc · Chrome headless shell |
+| Frontend   | Vanilla JS · D3 · MathJax · Excalidraw |
+| Plugin     | TypeScript · Obsidian API · esbuild |
+| Deployment | Docker · Docker Compose · Caddy · ghcr.io |
+
+## License
+
+See [LICENSE](LICENSE).

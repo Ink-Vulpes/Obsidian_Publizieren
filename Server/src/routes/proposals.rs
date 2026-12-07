@@ -30,7 +30,7 @@ pub async fn propose_page(
 
     let mut ctx = tera::Context::new();
     ctx.insert("site_title", &state.config.server.site_title);
-    ctx.insert("page_title", &format!("Änderungsantrag: {}", entry.title));
+    ctx.insert("page_title", &crate::i18n::t("propose.page_title").replace("{title}", &entry.title));
     ctx.insert("current_user", &current_user);
     ctx.insert("slug", &slug);
     ctx.insert("note_title", &entry.title);

@@ -200,32 +200,39 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   })();
 
-  // ── Note actions: download menu ────────────────────────────────────────────
-  (function initDownloadMenu() {
-    const btn  = document.getElementById('download-menu-btn');
-    const menu = document.getElementById('download-menu');
-    if (!btn || !menu) return;
+  // ── Note actions: download and language menus ─────────────────────────────
+  (function initNoteMenus() {
+    const menus = Array.from(document.querySelectorAll('.note-actions .note-action[aria-controls]'))
+      .map(btn => ({ btn, menu: document.getElementById(btn.getAttribute('aria-controls')) }))
+      .filter(m => m.menu);
+    if (!menus.length) return;
 
-    function setOpen(open) {
-      menu.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
+    function setOpen(m, open) {
+      m.menu.hidden = !open;
+      m.btn.setAttribute('aria-expanded', String(open));
     }
 
-    btn.addEventListener('click', e => {
-      e.stopPropagation();
-      setOpen(menu.hidden);
-      if (!menu.hidden) menu.querySelector('a')?.focus();
-    });
-    menu.addEventListener('click', e => {
-      if (e.target.closest('a')) setOpen(false);
+    menus.forEach(m => {
+      m.btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const open = m.menu.hidden;
+        menus.forEach(other => { if (other !== m) setOpen(other, false); });
+        setOpen(m, open);
+        if (open) (m.menu.querySelector('a.is-current') || m.menu.querySelector('a'))?.focus();
+      });
+      m.menu.addEventListener('click', e => {
+        if (e.target.closest('a')) setOpen(m, false);
+      });
     });
     document.addEventListener('click', e => {
-      if (!menu.hidden && !menu.contains(e.target)) setOpen(false);
+      menus.forEach(m => { if (!m.menu.hidden && !m.menu.contains(e.target)) setOpen(m, false); });
     });
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !menu.hidden) {
-        setOpen(false);
-        btn.focus();
+      if (e.key !== 'Escape') return;
+      const open = menus.find(m => !m.menu.hidden);
+      if (open) {
+        setOpen(open, false);
+        open.btn.focus();
       }
     });
   })();
@@ -235,15 +242,15 @@ document.addEventListener('DOMContentLoaded', function () {
   if (reloadLink) {
     reloadLink.addEventListener('click', async e => {
       e.preventDefault();
-      reloadLink.textContent = '↻ Reloading…';
+      reloadLink.textContent = T('reloading');
       try {
         const res = await fetch('/api/reload');
         const data = await res.json();
-        reloadLink.textContent = `✓ ${data.notes} notes`;
-        setTimeout(() => { reloadLink.textContent = '↻ Reload'; }, 2000);
+        reloadLink.textContent = T('reloaded', { n: data.notes });
+        setTimeout(() => { reloadLink.textContent = T('reload'); }, 2000);
       } catch {
-        reloadLink.textContent = '✗ Error';
-        setTimeout(() => { reloadLink.textContent = '↻ Reload'; }, 2000);
+        reloadLink.textContent = T('reload_error');
+        setTimeout(() => { reloadLink.textContent = T('reload'); }, 2000);
       }
     });
   }
@@ -290,7 +297,7 @@ async function loadFileTree(container) {
       }
     }
   } catch (e) {
-    container.innerHTML = '<p style="font-size:.8rem;color:var(--gray);padding:.5rem">No notes yet.</p>';
+    container.innerHTML = '<p style="font-size:.8rem;color:var(--gray);padding:.5rem">' + T('no_notes') + '</p>';
   }
 }
 

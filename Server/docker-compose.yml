@@ -80,6 +80,17 @@ services:
       retries: 5
       start_period: 30s
 
+  # ── LibreTranslate (optional, for note translation) ─────────────────────────
+  # Uncomment and set translation.enabled: true in config.yml.
+  # libretranslate:
+  #   image: libretranslate/libretranslate:v1.6.4
+  #   container_name: obsidian-libretranslate
+  #   restart: unless-stopped
+  #   environment:
+  #     LT_LOAD_ONLY: "de,en"          # source + target languages
+  #   volumes:
+  #     - lt-models:/home/libretranslate/.local
+
 volumes:
   vault-data:
     driver: local
@@ -89,6 +100,8 @@ volumes:
     driver: local
   caddy-config:
     driver: local
+  # lt-models:
+  #   driver: local
 
 # ─────────────────────────────────────────────────────────────────────────────
 # .env variables (create a .env file in this directory):

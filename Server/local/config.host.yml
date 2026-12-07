@@ -1,0 +1,30 @@
+# Config for the web server started with cargo from Server/: CONFIG_PATH=local/config.host.yml cargo run --bin obsidian-publisher
+server:
+  port: 3000
+  vault_path: "local/vault"
+  site_title: "Publisher (lokal)"
+  site_description: "Lokaler Testserver"
+  base_url: "http://localhost:3000"
+
+database:
+  url: "mysql://obsidian:local@127.0.0.1:3307/obsidian"
+
+auth:
+  session_secret: "local-test-secret-not-for-production-0123456789abcdef0123456789abcdef"
+  session_duration_hours: 168
+
+admin:
+  username: "admin"
+  password: "admin"
+
+i18n:
+  default_language: "de"
+
+translation:
+  enabled: true
+  libretranslate_url: "http://127.0.0.1:5001"
+  source_language: "de"
+  languages: ["en", "fr", "es"]
+  timeout_seconds: 180
+  cache_enabled: true
+  cache_ttl_hours: 168

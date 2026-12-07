@@ -15,17 +15,17 @@
   try {
     data = JSON.parse(dataEl.textContent || '{}');
   } catch (e) {
-    status.textContent = 'Das Canvas konnte nicht gelesen werden.';
+    status.textContent = T('canvas_unreadable');
     return;
   }
   const nodes = Array.isArray(data.nodes) ? data.nodes : [];
   const edges = Array.isArray(data.edges) ? data.edges : [];
   if (data.error) {
-    status.textContent = 'Das Canvas konnte nicht gelesen werden (ungültiges JSON).';
+    status.textContent = T('canvas_invalid');
     return;
   }
   if (!nodes.length) {
-    status.textContent = 'Dieses Canvas ist leer.';
+    status.textContent = T('canvas_empty');
     return;
   }
   status.remove();
@@ -110,10 +110,10 @@
         const title = t.kind === 'link' ? t.title : t.name;
         return {
           label: esc(title),
-          body: el('div', 'canvas-node-content canvas-file-card', '<a href="' + esc(t.href) + '"' + (t.kind === 'asset' ? ' target="_blank" rel="noopener"' : '') + '>' + esc(title) + ' öffnen</a>'),
+          body: el('div', 'canvas-node-content canvas-file-card', '<a href="' + esc(t.href) + '"' + (t.kind === 'asset' ? ' target="_blank" rel="noopener"' : '') + '>' + esc(T('open_item', { name: title })) + '</a>'),
         };
       }
-      return { label: esc(t.name || n.file || ''), body: el('div', 'canvas-node-content canvas-missing', 'Nicht verfügbar') };
+      return { label: esc(t.name || n.file || ''), body: el('div', 'canvas-node-content canvas-missing', esc(T('unavailable'))) };
     }
     return { body: el('div', 'canvas-node-content') };
   }

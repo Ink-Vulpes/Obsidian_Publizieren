@@ -7,75 +7,75 @@
 {% block content %}
 <div class="propose-page">
   <div class="propose-header">
-    <h1 style="margin:0;font-size:1.2rem">Änderungsantrag: <a href="/note/{{ slug }}" style="color:var(--interactive-accent)">{{ note_title }}</a></h1>
-    <p style="font-size:.85rem;color:var(--text-muted);margin:.4rem 0 0">Bearbeite den Inhalt links und sieh die Vorschau rechts. Klicke unten auf "Antrag einreichen".</p>
+    <h1 style="margin:0;font-size:1.2rem">{{ tr.propose.heading }} <a href="/note/{{ slug }}" style="color:var(--interactive-accent)">{{ note_title }}</a></h1>
+    <p style="font-size:.85rem;color:var(--text-muted);margin:.4rem 0 0">{{ tr.propose.intro }}</p>
   </div>
 
   <details class="syntax-ref">
     <summary class="syntax-ref-toggle">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-      Syntax-Referenz
+      {{ tr.propose.syntax }}
     </summary>
     <div class="syntax-ref-body">
 
       <div class="syntax-section">
         <div class="syntax-section-title">Frontmatter</div>
-        <div class="syntax-row"><code>---<br>Publizieren: true<br>Gruppen:<br>&nbsp;&nbsp;- gruppenname<br>tags: [tag1, tag2]<br>---</code><span>YAML-Block am Anfang der Datei</span></div>
+        <div class="syntax-row"><code>---<br>Publizieren: true<br>Gruppen:<br>&nbsp;&nbsp;- gruppenname<br>tags: [tag1, tag2]<br>---</code><span>{{ tr.propose.frontmatter_hint }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Überschriften</div>
-        <div class="syntax-row"><code># H1</code><span>Überschrift 1</span></div>
-        <div class="syntax-row"><code>## H2</code><span>Überschrift 2</span></div>
-        <div class="syntax-row"><code>### H3</code><span>Überschrift 3</span></div>
+        <div class="syntax-section-title">{{ tr.propose.headings }}</div>
+        <div class="syntax-row"><code># H1</code><span>{{ tr.propose.heading_n }} 1</span></div>
+        <div class="syntax-row"><code>## H2</code><span>{{ tr.propose.heading_n }} 2</span></div>
+        <div class="syntax-row"><code>### H3</code><span>{{ tr.propose.heading_n }} 3</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Formatierung</div>
-        <div class="syntax-row"><code>**fett**</code><span><strong>fett</strong></span></div>
-        <div class="syntax-row"><code>*kursiv*</code><span><em>kursiv</em></span></div>
-        <div class="syntax-row"><code>~~durchgestrichen~~</code><span><s>durchgestrichen</s></span></div>
-        <div class="syntax-row"><code>==markiert==</code><span>markiert (Obsidian)</span></div>
+        <div class="syntax-section-title">{{ tr.propose.formatting }}</div>
+        <div class="syntax-row"><code>**{{ tr.propose.bold }}**</code><span><strong>{{ tr.propose.bold }}</strong></span></div>
+        <div class="syntax-row"><code>*{{ tr.propose.italic }}*</code><span><em>{{ tr.propose.italic }}</em></span></div>
+        <div class="syntax-row"><code>~~{{ tr.propose.strike }}~~</code><span><s>{{ tr.propose.strike }}</s></span></div>
+        <div class="syntax-row"><code>=={{ tr.propose.highlight }}==</code><span>{{ tr.propose.highlight_hint }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Links</div>
-        <div class="syntax-row"><code>[[Notiz]]</code><span>Interner Wikilink</span></div>
-        <div class="syntax-row"><code>[[Notiz|Alias]]</code><span>Wikilink mit Anzeigetext</span></div>
-        <div class="syntax-row"><code>![[Datei.png]]</code><span>Eingebettetes Bild / Datei</span></div>
-        <div class="syntax-row"><code>[Text](https://...)</code><span>Externer Link</span></div>
+        <div class="syntax-section-title">{{ tr.propose.links }}</div>
+        <div class="syntax-row"><code>[[{{ tr.propose.note }}]]</code><span>{{ tr.propose.wikilink }}</span></div>
+        <div class="syntax-row"><code>[[{{ tr.propose.note }}|Alias]]</code><span>{{ tr.propose.wikilink_alias }}</span></div>
+        <div class="syntax-row"><code>![[{{ tr.propose.file }}.png]]</code><span>{{ tr.propose.embed }}</span></div>
+        <div class="syntax-row"><code>[Text](https://...)</code><span>{{ tr.propose.external }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Listen</div>
-        <div class="syntax-row"><code>- Punkt<br>- Punkt<br>&nbsp;&nbsp;- Unterpunkt</code><span>Ungeordnet (auch * oder +)</span></div>
-        <div class="syntax-row"><code>1. Erster<br>2. Zweiter</code><span>Geordnet</span></div>
-        <div class="syntax-row"><code>- [ ] Aufgabe<br>- [x] Erledigt</code><span>Aufgabenliste</span></div>
+        <div class="syntax-section-title">{{ tr.propose.lists }}</div>
+        <div class="syntax-row"><code>- {{ tr.propose.item }}<br>- {{ tr.propose.item }}<br>&nbsp;&nbsp;- {{ tr.propose.subitem }}</code><span>{{ tr.propose.unordered }}</span></div>
+        <div class="syntax-row"><code>1. {{ tr.propose.first }}<br>2. {{ tr.propose.second }}</code><span>{{ tr.propose.ordered }}</span></div>
+        <div class="syntax-row"><code>- [ ] {{ tr.propose.task }}<br>- [x] {{ tr.propose.done }}</code><span>{{ tr.propose.tasklist }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Code</div>
-        <div class="syntax-row"><code>`inline`</code><span>Inline-Code</span></div>
-        <div class="syntax-row"><code>```rust<br>fn main() {}<br>```</code><span>Codeblock mit Sprache</span></div>
+        <div class="syntax-section-title">{{ tr.propose.code }}</div>
+        <div class="syntax-row"><code>`inline`</code><span>{{ tr.propose.inline_code }}</span></div>
+        <div class="syntax-row"><code>```rust<br>fn main() {}<br>```</code><span>{{ tr.propose.code_block }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Mathematik</div>
-        <div class="syntax-row"><code>\( x^2 \)</code><span>Inline-Formel (LaTeX)</span></div>
-        <div class="syntax-row"><code>\[ E = mc^2 \]</code><span>Gleichung (eigene Zeile)</span></div>
+        <div class="syntax-section-title">{{ tr.propose.math }}</div>
+        <div class="syntax-row"><code>\( x^2 \)</code><span>{{ tr.propose.inline_math }}</span></div>
+        <div class="syntax-row"><code>\[ E = mc^2 \]</code><span>{{ tr.propose.block_math }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Tabellen</div>
-        <div class="syntax-row"><code>| A | B |<br>|---|---|<br>| 1 | 2 |</code><span>Einfache Tabelle</span></div>
+        <div class="syntax-section-title">{{ tr.propose.tables }}</div>
+        <div class="syntax-row"><code>| A | B |<br>|---|---|<br>| 1 | 2 |</code><span>{{ tr.propose.table }}</span></div>
       </div>
 
       <div class="syntax-section">
-        <div class="syntax-section-title">Sonstiges</div>
-        <div class="syntax-row"><code>&gt; Zitat</code><span>Blockzitat</span></div>
-        <div class="syntax-row"><code>&gt; [!info]<br>&gt; Hinweis</code><span>Callout (Obsidian)</span></div>
-        <div class="syntax-row"><code>#tag</code><span>Tag im Text</span></div>
-        <div class="syntax-row"><code>---</code><span>Horizontale Linie</span></div>
+        <div class="syntax-section-title">{{ tr.propose.other }}</div>
+        <div class="syntax-row"><code>&gt; {{ tr.propose.quote }}</code><span>{{ tr.propose.blockquote }}</span></div>
+        <div class="syntax-row"><code>&gt; [!info]<br>&gt; {{ tr.propose.callout_text }}</code><span>Callout (Obsidian)</span></div>
+        <div class="syntax-row"><code>#tag</code><span>{{ tr.propose.tag }}</span></div>
+        <div class="syntax-row"><code>---</code><span>{{ tr.propose.rule }}</span></div>
       </div>
 
     </div>
@@ -83,20 +83,20 @@
 
   <div class="propose-split">
     <div class="propose-editor-pane">
-      <div class="propose-pane-label">Editor (Markdown)</div>
+      <div class="propose-pane-label">{{ tr.propose.editor }}</div>
       <textarea id="propose-editor" class="propose-textarea">{{ raw_content }}</textarea>
     </div>
     <div class="propose-preview-pane">
-      <div class="propose-pane-label">Vorschau</div>
+      <div class="propose-pane-label">{{ tr.propose.preview }}</div>
       <div id="propose-preview" class="markdown-body propose-preview-body"></div>
     </div>
   </div>
 
   <div class="propose-footer">
     <div style="flex:1;max-width:400px">
-      <input type="text" id="propose-message" placeholder="Optionale Nachricht an den Admin…" style="width:100%;box-sizing:border-box;padding:.4rem .7rem;background:var(--background-modifier-form-field);border:1px solid var(--background-modifier-border);border-radius:5px;color:var(--text-normal);font-size:.85rem">
+      <input type="text" id="propose-message" placeholder="{{ tr.propose.message_placeholder }}" style="width:100%;box-sizing:border-box;padding:.4rem .7rem;background:var(--background-modifier-form-field);border:1px solid var(--background-modifier-border);border-radius:5px;color:var(--text-normal);font-size:.85rem">
     </div>
-    <button id="propose-submit" class="propose-submit-btn" onclick="submitProposal()">Antrag einreichen</button>
+    <button id="propose-submit" class="propose-submit-btn" onclick="submitProposal()">{{ tr.propose.submit }}</button>
     <span id="propose-status" style="font-size:.85rem"></span>
   </div>
 </div>
@@ -261,6 +261,7 @@
 
 <script>
 const SLUG = {{ slug | json_encode() | safe }};
+const PT = {{ tr.propose | json_encode() | safe }};
 
 function renderPreview() {
   const editor = document.getElementById('propose-editor');
@@ -289,13 +290,13 @@ async function submitProposal() {
 
   const content = editor?.value ?? '';
   if (!content.trim()) {
-    status.textContent = 'Inhalt darf nicht leer sein.';
+    status.textContent = PT.empty;
     status.style.color = 'var(--color-red, #e06060)';
     return;
   }
 
   submitBtn.disabled = true;
-  status.textContent = 'Wird eingereicht…';
+  status.textContent = PT.submitting;
   status.style.color = 'var(--text-muted)';
 
   try {
@@ -310,12 +311,12 @@ async function submitProposal() {
     });
     const d = await r.json();
     if (d.ok) {
-      status.textContent = '✓ Antrag eingereicht!';
+      status.textContent = PT.submitted;
       status.style.color = 'var(--color-green, #6ac47e)';
       submitBtn.disabled = true;
       setTimeout(() => { window.location.href = '/note/' + SLUG; }, 1500);
     } else {
-      status.textContent = '✗ ' + (d.error || 'Fehler');
+      status.textContent = '✗ ' + (d.error || {{ tr.common.error | json_encode() | safe }});
       status.style.color = 'var(--color-red, #e06060)';
       submitBtn.disabled = false;
     }

@@ -80,19 +80,19 @@ document.addEventListener('DOMContentLoaded', function () {
   async function runSearch(q) {
     focusedIndex = -1;
     if (!q) { results.innerHTML = ''; return; }
-    results.innerHTML = '<div class="search-no-results">Searching…</div>';
+    results.innerHTML = '<div class="search-no-results">' + esc(T('searching')) + '</div>';
     try {
       const res = await fetch('/api/search?q=' + encodeURIComponent(q));
       const data = await res.json();
       renderResults(data, q);
     } catch {
-      results.innerHTML = '<div class="search-no-results">Search error.</div>';
+      results.innerHTML = '<div class="search-no-results">' + esc(T('search_error')) + '</div>';
     }
   }
 
   function renderResults(data, q) {
     if (!data.length) {
-      results.innerHTML = `<div class="search-no-results">No results for "<strong>${esc(q)}</strong>"</div>`;
+      results.innerHTML = '<div class="search-no-results">' + esc(T('no_results_for')).replace('{q}', '<strong>' + esc(q) + '</strong>') + '</div>';
       return;
     }
     results.innerHTML = '';

@@ -6,3 +6,4 @@ pub mod mcp;
 pub mod note;
 pub mod proposals;
 
+pub mod translate;

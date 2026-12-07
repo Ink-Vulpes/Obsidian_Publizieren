@@ -6,6 +6,60 @@ pub struct Config {
     pub database: DatabaseConfig,
     pub auth: AuthConfig,
     pub admin: AdminConfig,
+    #[serde(default)]
+    pub i18n: I18nConfig,
+    #[serde(default)]
+    pub translation: TranslationConfig,
+}
+
+/// Interface language (fixed translations of the site's own pages).
+#[derive(Debug, Deserialize, Clone)]
+#[serde(default)]
+pub struct I18nConfig {
+    /// Language when neither `?lang=`, the cookie nor the browser picks one.
+    pub default_language: String,
+    /// Optional folder with extra `<lang>.json` files (new languages or overrides).
+    pub locales_dir: Option<String>,
+}
+
+impl Default for I18nConfig {
+    fn default() -> Self {
+        Self { default_language: "de".into(), locales_dir: None }
+    }
+}
+
+/// Machine translation of notes through LibreTranslate.
+#[derive(Debug, Deserialize, Clone)]
+#[serde(default)]
+pub struct TranslationConfig {
+    pub enabled: bool,
+    /// Base URL of the LibreTranslate server, e.g. `http://libretranslate:5000`.
+    pub libretranslate_url: String,
+    pub api_key: Option<String>,
+    /// Language the notes are written in; a note's `lang`/`language` frontmatter overrides it.
+    pub source_language: String,
+    /// Languages notes can be translated into.
+    pub languages: Vec<String>,
+    pub timeout_seconds: u64,
+    /// Store translations so each note is translated once per change.
+    pub cache_enabled: bool,
+    /// How long a stored translation stays valid.
+    pub cache_ttl_hours: u64,
+}
+
+impl Default for TranslationConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            libretranslate_url: "http://libretranslate:5000".into(),
+            api_key: None,
+            source_language: "de".into(),
+            languages: vec!["en".into()],
+            timeout_seconds: 120,
+            cache_enabled: true,
+            cache_ttl_hours: 168,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -65,6 +119,8 @@ impl Config {
                 username: std::env::var("ADMIN_USER").unwrap_or_else(|_| "admin".to_string()),
                 password: std::env::var("ADMIN_PASS").unwrap_or_else(|_| "changeme".to_string()),
             },
+            i18n: I18nConfig::default(),
+            translation: TranslationConfig::default(),
         })
     }
 }

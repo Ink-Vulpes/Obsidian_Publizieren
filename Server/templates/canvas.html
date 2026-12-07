@@ -8,18 +8,18 @@
   </header>
   <div class="canvas-app">
     <div id="canvas-viewport" class="canvas-viewport" tabindex="0" role="application"
-         aria-label="Canvas. Ziehen oder Mausrad verschiebt, Strg + Mausrad zoomt, Plus/Minus/0 per Tastatur.">
+         aria-label="{{ tr.canvas.viewport }}">
       <div id="canvas-world" class="canvas-world"></div>
-      <p class="canvas-empty" id="canvas-status">Canvas wird geladen…</p>
+      <p class="canvas-empty" id="canvas-status">{{ tr.canvas.loading }}</p>
     </div>
-    <div class="canvas-controls" role="toolbar" aria-label="Ansicht">
-      <button type="button" data-act="zoom-in" title="Vergrößern (+)" aria-label="Vergrößern">
+    <div class="canvas-controls" role="toolbar" aria-label="{{ tr.canvas.view }}">
+      <button type="button" data-act="zoom-in" title="{{ tr.canvas.zoom_in }} (+)" aria-label="{{ tr.canvas.zoom_in }}">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
       </button>
-      <button type="button" data-act="zoom-out" title="Verkleinern (−)" aria-label="Verkleinern">
+      <button type="button" data-act="zoom-out" title="{{ tr.canvas.zoom_out }} (−)" aria-label="{{ tr.canvas.zoom_out }}">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
       </button>
-      <button type="button" data-act="fit" title="Alles anzeigen (0)" aria-label="Alles anzeigen">
+      <button type="button" data-act="fit" title="{{ tr.canvas.fit }} (0)" aria-label="{{ tr.canvas.fit }}">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
       </button>
       <span class="canvas-zoom-level" id="canvas-zoom-level" aria-live="polite">100 %</span>

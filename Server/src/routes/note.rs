@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Extension, Path, State},
+    extract::{Extension, Path, Query, State},
     http::StatusCode,
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -53,14 +53,21 @@ pub async fn search_page(
 ) -> Response {
     let mut ctx = tera::Context::new();
     ctx.insert("site_title", &state.config.server.site_title);
-    ctx.insert("page_title", "Erweiterte Suche");
+    ctx.insert("page_title", &crate::i18n::t("search.title"));
     ctx.insert("current_user", &current_user);
     Html(state.tera.render("search.html", &ctx).unwrap_or_else(|e| format!("<pre>Template error: {e}</pre>")))
         .into_response()
 }
 
+#[derive(serde::Deserialize, Default)]
+pub struct NoteQuery {
+    /// `?original=1` shows the note untranslated.
+    pub original: Option<String>,
+}
+
 pub async fn render_note(
     Path(path): Path<String>,
+    Query(query): Query<NoteQuery>,
     State(state): State<AppState>,
     Extension(current_user): Extension<CurrentUser>,
 ) -> Response {
@@ -103,6 +110,7 @@ pub async fn render_note(
     }
 
     let kind = entry.kind.clone();
+    let source_lang = crate::routes::translate::note_language(&state, &entry);
     let note_path = vault.root.join(&entry.path);
     let slug = entry.slug.clone();
     let note_title = entry.title.clone();
@@ -119,7 +127,8 @@ pub async fn render_note(
 
     match kind {
         NoteKind::Markdown => {
-            render_markdown(note_path, slug, note_title, backlinks, file_tree, current_user, state)
+            let show_original = query.original.is_some_and(|v| v != "0");
+            render_markdown(note_path, slug, note_title, backlinks, file_tree, current_user, state, source_lang, show_original)
                 .await
                 .into_response()
         }
@@ -141,6 +150,7 @@ pub async fn render_note(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn render_markdown(
     path: std::path::PathBuf,
     slug: String,
@@ -149,6 +159,8 @@ async fn render_markdown(
     file_tree: serde_json::Value,
     current_user: CurrentUser,
     state: AppState,
+    source_lang: String,
+    show_original: bool,
 ) -> Html<String> {
     let content = tokio::fs::read_to_string(&path).await.unwrap_or_default();
     let vault = state.vault.read().await;
@@ -157,6 +169,19 @@ async fn render_markdown(
     drop(vault);
 
     let page_title = if parsed.title.is_empty() { fallback_title } else { parsed.title.clone() };
+    let mut text = crate::translate::NoteText {
+        title: page_title,
+        html: parsed.html.clone(),
+        toc: parsed.toc.iter().map(|e| e.title.clone()).collect(),
+    };
+    let translation = translate_for_page(&state, &slug, &source_lang, show_original, &mut text).await;
+    let mut toc = parsed.toc;
+    if text.toc.len() == toc.len() {
+        for (entry, title) in toc.iter_mut().zip(&text.toc) {
+            entry.title = title.clone();
+        }
+    }
+    let page_title = text.title.clone();
 
     let vault = state.vault.read().await;
     // Same order as in the file (the stored map is unordered).
@@ -209,8 +234,9 @@ async fn render_markdown(
     ctx.insert("site_title", &state.config.server.site_title);
     ctx.insert("page_title", &page_title);
     ctx.insert("description", &parsed.description);
-    ctx.insert("content", &parsed.html);
-    ctx.insert("toc", &parsed.toc);
+    ctx.insert("content", &text.html);
+    ctx.insert("toc", &toc);
+    ctx.insert("translation", &translation);
     ctx.insert("tags", &parsed.tags);
     ctx.insert("backlinks", &backlinks);
     ctx.insert("file_tree", &file_tree);
@@ -224,6 +250,59 @@ async fn render_markdown(
     ctx.insert("export_available", &true);
 
     Html(state.tera.render("note.html", &ctx).unwrap_or_else(|e| format!("<pre>Template error: {e}</pre>")))
+}
+
+/// Swaps `text` for its machine translation when the reader's language differs
+/// from the note's. Returns what the translation banner needs, or `None` when
+/// the note is shown as written without a translation on offer.
+///
+/// With the cache on, a missing translation is not awaited here: the page shows
+/// the original and asks `/api/translate` for it, then reloads. With the cache
+/// off there is nothing to reload from, so the page waits for LibreTranslate.
+async fn translate_for_page(
+    state: &AppState,
+    slug: &str,
+    source: &str,
+    show_original: bool,
+    text: &mut crate::translate::NoteText,
+) -> Option<serde_json::Value> {
+    use crate::i18n::language_name;
+    let target = crate::i18n::current();
+    let tr = &state.translator;
+    if !tr.wanted(source, &target) {
+        return None;
+    }
+    let banner = |status: &str| {
+        Some(json!({
+            "state": status,
+            "source": source,
+            "source_name": language_name(source),
+            "target": target,
+            "target_name": language_name(&target),
+            "slug": slug,
+        }))
+    };
+    if show_original {
+        return banner("original");
+    }
+    let key = crate::translate::Translator::cache_key(source, &target, text);
+    if let Some(hit) = tr.cached(&key).await {
+        *text = hit;
+        return banner("done");
+    }
+    if tr.cache_enabled() {
+        return banner("pending");
+    }
+    match tr.translate(source, &target, text).await {
+        Ok(t) => {
+            *text = t;
+            banner("done")
+        }
+        Err(e) => {
+            tracing::warn!("translate {slug} → {target}: {e:#}");
+            banner("failed")
+        }
+    }
 }
 
 async fn render_canvas(
@@ -453,34 +532,33 @@ pub fn build_file_tree_json_filtered(
 }
 
 fn not_found(state: &AppState) -> Response {
-    let html = format!(
-        r#"<!DOCTYPE html><html><head><title>Nicht gefunden — {title}</title>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/static/css/style.css">
-</head><body><div style="padding:4rem;text-align:center;font-family:var(--font-interface,sans-serif)">
-<div style="font-size:4rem;margin-bottom:1rem">🔍</div>
-<h1 style="margin:0 0 .5rem">404 – Nicht gefunden</h1>
-<p style="color:var(--text-muted,#888);margin-bottom:2rem">Diese Notiz existiert nicht.</p>
-<a href="/" style="padding:.5rem 1.2rem;background:var(--interactive-accent,#7c5cbf);color:#fff;border-radius:6px;text-decoration:none">← Zurück zur Startseite</a>
-</div></body></html>"#,
-        title = state.config.server.site_title
-    );
-    (StatusCode::NOT_FOUND, Html(html)).into_response()
+    message_page(state, StatusCode::NOT_FOUND, "🔍", "note.not_found_title", "note.not_found_text")
 }
 
 fn access_denied(state: &AppState) -> Response {
+    message_page(state, StatusCode::FORBIDDEN, "🔒", "note.access_denied_title", "note.access_denied_text")
+}
+
+/// Small stand-alone page for 404 / 403, in the reader's language.
+fn message_page(state: &AppState, status: StatusCode, icon: &str, title_key: &str, text_key: &str) -> Response {
+    use crate::i18n::t;
+    let esc = |s: String| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let title = esc(t(title_key));
     let html = format!(
-        r#"<!DOCTYPE html><html><head><title>Kein Zugriff — {title}</title>
+        r#"<!DOCTYPE html><html lang="{lang}"><head><title>{title} — {site}</title>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/static/css/style.css">
 </head><body><div style="padding:4rem;text-align:center;font-family:var(--font-interface,sans-serif)">
-<div style="font-size:4rem;margin-bottom:1rem">🔒</div>
-<h1 style="margin:0 0 .5rem">Kein Zugriff</h1>
-<p style="color:var(--text-muted,#888);margin-bottom:2rem">Du hast keine Berechtigung, diese Seite zu sehen.</p>
-<a href="/" style="padding:.5rem 1.2rem;background:var(--interactive-accent,#7c5cbf);color:#fff;border-radius:6px;text-decoration:none">← Zurück zur Startseite</a>
+<div style="font-size:4rem;margin-bottom:1rem">{icon}</div>
+<h1 style="margin:0 0 .5rem">{code} – {title}</h1>
+<p style="color:var(--text-muted,#888);margin-bottom:2rem">{text}</p>
+<a href="/" style="padding:.5rem 1.2rem;background:var(--interactive-accent,#7c5cbf);color:#fff;border-radius:6px;text-decoration:none">{back}</a>
 </div></body></html>"#,
-        title = state.config.server.site_title
+        lang = crate::i18n::current(),
+        site = esc(state.config.server.site_title.clone()),
+        code = status.as_u16(),
+        text = esc(t(text_key)),
+        back = esc(t("note.back_home")),
     );
-    (StatusCode::FORBIDDEN, Html(html)).into_response()
+    (status, Html(html)).into_response()
 }
-

@@ -25,7 +25,7 @@ pub async fn admin_page(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Response {
     if !current_user.can_access_admin {
-        return (StatusCode::FORBIDDEN, "Zugriff verweigert").into_response();
+        return (StatusCode::FORBIDDEN, crate::i18n::t("admin.forbidden")).into_response();
     }
     Redirect::to("/admin/users").into_response()
 }
@@ -55,7 +55,7 @@ pub async fn admin_users_page(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Response {
     if !current_user.can_access_admin {
-        return (StatusCode::FORBIDDEN, "Zugriff verweigert").into_response();
+        return (StatusCode::FORBIDDEN, crate::i18n::t("admin.forbidden")).into_response();
     }
     if !current_user.can_manage_users && !current_user.is_admin {
         return Redirect::to("/admin").into_response();
@@ -83,7 +83,7 @@ pub async fn admin_groups_page(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Response {
     if !current_user.is_admin {
-        return (StatusCode::FORBIDDEN, "Zugriff verweigert").into_response();
+        return (StatusCode::FORBIDDEN, crate::i18n::t("admin.forbidden")).into_response();
     }
 
     let groups = crate::db::list_groups_with_members(&state.db).await.unwrap_or_default();
@@ -102,7 +102,7 @@ pub async fn admin_proposals_page(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Response {
     if !current_user.is_admin {
-        return (StatusCode::FORBIDDEN, "Zugriff verweigert").into_response();
+        return (StatusCode::FORBIDDEN, crate::i18n::t("admin.forbidden")).into_response();
     }
 
     let raw_proposals = crate::db::list_proposals(&state.db).await.unwrap_or_default();
@@ -141,10 +141,11 @@ pub async fn admin_settings_page(
     Extension(current_user): Extension<CurrentUser>,
 ) -> Response {
     if !current_user.is_admin {
-        return (StatusCode::FORBIDDEN, "Zugriff verweigert").into_response();
+        return (StatusCode::FORBIDDEN, crate::i18n::t("admin.forbidden")).into_response();
     }
 
-    let ctx = base_ctx(&state, &current_user, "settings");
+    let mut ctx = base_ctx(&state, &current_user, "settings");
+    ctx.insert("translation", &state.translator.status().await);
     render(&state, "admin_settings.html", ctx)
 }
 

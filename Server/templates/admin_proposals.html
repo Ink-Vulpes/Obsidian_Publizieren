@@ -1,6 +1,6 @@
 {% extends "admin_layout.html" %}
 
-{% block page_title %}Anträge{% endblock %}
+{% block page_title %}{{ tr.admin.tab_proposals }}{% endblock %}
 
 {% block extra_head %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsdiff/7.0.0/diff.min.js"></script>
@@ -8,25 +8,25 @@
 
 {% block content %}
 <div class="section-header">
-  <h2>Änderungsanträge</h2>
+  <h2>{{ tr.admin.proposals_title }}</h2>
   {% if proposals | length > 0 %}
-  <span style="font-size:.85rem;color:#a0a0a8">{{ proposals | length }} offen</span>
+  <span style="font-size:.85rem;color:#a0a0a8">{{ tr.admin.open_count | replace(from="{n}", to=proposals | length | as_str) }}</span>
   {% endif %}
 </div>
 
 <div class="card">
   {% if proposals | length == 0 %}
-  <div class="empty-state">Keine offenen Anträge.</div>
+  <div class="empty-state">{{ tr.admin.no_proposals }}</div>
   {% else %}
     {% for p in proposals %}
     <div id="proposal-{{ p.id }}" class="card-row">
       <div style="display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin-bottom:.4rem">
         <a href="/note/{{ p.note_slug }}" style="font-weight:600;color:#7b97aa;font-size:.95rem">{{ p.note_slug }}</a>
-        <span class="badge badge-user">von {{ p.proposer_username }}</span>
+        <span class="badge badge-user">{{ tr.admin.by | replace(from="{name}", to=p.proposer_username) }}</span>
         <span style="font-size:.78rem;color:#a0a0a8">{{ p.created_at }}</span>
         <div style="margin-left:auto;display:flex;gap:.5rem">
-          <button class="btn btn-primary btn-sm" onclick="approveProposal({{ p.id }})">Annehmen</button>
-          <button class="btn btn-danger btn-sm" onclick="rejectProposal({{ p.id }})">Ablehnen</button>
+          <button class="btn btn-primary btn-sm" onclick="approveProposal({{ p.id }})">{{ tr.admin.approve }}</button>
+          <button class="btn btn-danger btn-sm" onclick="rejectProposal({{ p.id }})">{{ tr.admin.reject }}</button>
         </div>
       </div>
       {% if p.message %}
@@ -36,7 +36,7 @@
         data-current="{{ p.current_content | default(value='') | escape }}"
         data-proposed="{{ p.proposed_content | escape }}">
         <summary style="font-size:.82rem;color:#a0a0a8;display:inline-flex;align-items:center;gap:.3rem;margin-top:.3rem">
-          <span class="diff-toggle-arrow">▶</span> Änderungen anzeigen
+          <span class="diff-toggle-arrow">▶</span> {{ tr.admin.show_changes }}
         </summary>
         <div class="proposal-diff" id="diff-{{ p.id }}" style="margin:.5rem 0 0;font-family:monospace;font-size:.78rem;border:1px solid #3d3d3f;border-radius:6px;overflow:auto;max-height:420px;"></div>
       </details>
@@ -102,18 +102,18 @@ async function gql(query, variables = {}) {
 }
 
 async function approveProposal(id) {
-  if (!confirm('Änderungsantrag annehmen? Die Notiz wird überschrieben.')) return;
+  if (!confirm(ADMIN_T.confirm_approve)) return;
   try {
     await gql('mutation($id:Int!){approve_proposal(id:$id)}', { id });
     document.getElementById('proposal-' + id)?.remove();
-  } catch(e) { alert('Fehler: ' + e.message); }
+  } catch(e) { alert(COMMON_T.error + ': ' + e.message); }
 }
 
 async function rejectProposal(id) {
   try {
     await gql('mutation($id:Int!){reject_proposal(id:$id)}', { id });
     document.getElementById('proposal-' + id)?.remove();
-  } catch(e) { alert('Fehler: ' + e.message); }
+  } catch(e) { alert(COMMON_T.error + ': ' + e.message); }
 }
 </script>
 {% endblock %}

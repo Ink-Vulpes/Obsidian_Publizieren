@@ -1,0 +1,78 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Local test server — web server + MySQL + LibreTranslate, all on this machine.
+#
+#   Everything in Docker (builds the image from this checkout):
+#     docker compose -f local/docker-compose.yml up -d --build
+#     → http://localhost:3000   (login: admin / admin)
+#
+#   Only the services, web server via cargo (faster while developing):
+#     docker compose -f local/docker-compose.yml up -d mysql libretranslate
+#     CONFIG_PATH=local/config.host.yml cargo run --bin obsidian-publisher
+#
+# Run the commands from the Server/ folder. LibreTranslate downloads its
+# language models on the first start (a few minutes, ~1 GB); they are kept in
+# the `lt-models` volume.
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: obsidian-publisher-local
+
+services:
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: obsidian-publisher:local
+    pull_policy: never
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./vault:/vault
+      - ./config.yml:/app/config.yml:ro
+    environment:
+      RUST_LOG: "info"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      libretranslate:
+        condition: service_started
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: "local-root"
+      MYSQL_DATABASE: "obsidian"
+      MYSQL_USER: "obsidian"
+      MYSQL_PASSWORD: "local"
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "obsidian", "--password=local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  libretranslate:
+    image: libretranslate/libretranslate:v1.6.4
+    environment:
+      # Only the languages the test config uses — keeps the download small.
+      LT_LOAD_ONLY: "de,en,fr,es"
+      LT_UPDATE_MODELS: "false"
+    ports:
+      # 5000 is often taken on macOS (AirPlay receiver).
+      - "127.0.0.1:5001:5000"
+    volumes:
+      - lt-models:/home/libretranslate/.local
+    healthcheck:
+      test: ["CMD-SHELL", "./venv/bin/python scripts/healthcheck.py"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 120s
+
+volumes:
+  mysql-data:
+  lt-models:

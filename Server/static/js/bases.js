@@ -41,24 +41,24 @@
   };
 
   const FILE_LABELS = {
-    'file.name': 'Name', 'file.title': 'Name', 'file.link': 'Name', 'file.basename': 'Name',
-    'file.path': 'Pfad', 'file.folder': 'Ordner', 'file.ext': 'Endung', 'file.tags': 'Tags',
-    'file.ctime': 'Erstellt', 'file.mtime': 'Geändert', 'file.links': 'Links',
+    'file.name': T('b_name'), 'file.title': T('b_name'), 'file.link': T('b_name'), 'file.basename': T('b_name'),
+    'file.path': T('b_path'), 'file.folder': T('b_folder'), 'file.ext': T('b_ext'), 'file.tags': T('b_tags'),
+    'file.ctime': T('b_created'), 'file.mtime': T('b_modified'), 'file.links': T('b_links'),
   };
   const FILE_PROPS = ['file.name', 'file.path', 'file.folder', 'file.ext', 'file.tags', 'file.ctime', 'file.mtime', 'file.links'];
 
   const OPERATORS = [
-    ['contains', 'enthält'], ['not_contains', 'enthält nicht'], ['is', 'ist'], ['is_not', 'ist nicht'],
-    ['starts', 'beginnt mit'], ['ends', 'endet mit'], ['gt', 'größer als'], ['lt', 'kleiner als'],
-    ['empty', 'ist leer'], ['not_empty', 'ist nicht leer'],
+    ['contains', T('b_op_contains')], ['not_contains', T('b_op_not_contains')], ['is', T('b_op_is')], ['is_not', T('b_op_is_not')],
+    ['starts', T('b_op_starts')], ['ends', T('b_op_ends')], ['gt', T('b_op_gt')], ['lt', T('b_op_lt')],
+    ['empty', T('b_op_empty')], ['not_empty', T('b_op_not_empty')],
   ];
   const SUMMARIES = {
     // Obsidian names (as written in .base files) → label, applicable kinds
-    Sum: ['Summe', ['number']], Average: ['Durchschnitt', ['number']], Median: ['Median', ['number']],
-    Min: ['Minimum', ['number']], Max: ['Maximum', ['number']], Range: ['Spannweite', ['number', 'date']],
-    Stddev: ['Standardabweichung', ['number']], Earliest: ['Frühestes', ['date']], Latest: ['Spätestes', ['date']],
-    Checked: ['Angehakt', ['bool']], Unchecked: ['Nicht angehakt', ['bool']],
-    Empty: ['Leer', null], Filled: ['Gefüllt', null], Unique: ['Eindeutig', null],
+    Sum: [T('b_sum'), ['number']], Average: [T('b_average'), ['number']], Median: [T('b_median'), ['number']],
+    Min: [T('b_min'), ['number']], Max: [T('b_max'), ['number']], Range: [T('b_range'), ['number', 'date']],
+    Stddev: [T('b_stddev'), ['number']], Earliest: [T('b_earliest'), ['date']], Latest: [T('b_latest'), ['date']],
+    Checked: [T('b_checked'), ['bool']], Unchecked: [T('b_unchecked'), ['bool']],
+    Empty: [T('b_empty'), null], Filled: [T('b_filled'), null], Unique: [T('b_unique'), null],
   };
 
   // ── Generic helpers ────────────────────────────────────────────────────────
@@ -92,10 +92,10 @@
     const d = new Date(t);
     const opts = { day: '2-digit', month: '2-digit', year: 'numeric' };
     if (withTime) { opts.hour = '2-digit'; opts.minute = '2-digit'; }
-    return d.toLocaleString('de-DE', opts);
+    return d.toLocaleString(window.__LANG__ || 'de', opts);
   }
   function formatNumber(n) {
-    return Number.isInteger(n) ? n.toLocaleString('de-DE') : n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+    return Number.isInteger(n) ? n.toLocaleString(window.__LANG__ || 'de') : n.toLocaleString(window.__LANG__ || 'de', { maximumFractionDigits: 2 });
   }
 
   // ── One popover at a time ──────────────────────────────────────────────────
@@ -216,8 +216,8 @@
         const on = v.toLowerCase() === 'true';
         return {
           kind: 'bool',
-          html: '<span class="base-bool' + (on ? ' is-on' : '') + '" role="img" aria-label="' + (on ? 'Ja' : 'Nein') + '">' + (on ? svg('<path d="M20 6 9 17l-5-5"/>') : '') + '</span>',
-          text: on ? 'Ja' : 'Nein',
+          html: '<span class="base-bool' + (on ? ' is-on' : '') + '" role="img" aria-label="' + (on ? T('b_yes') : T('b_no')) + '">' + (on ? svg('<path d="M20 6 9 17l-5-5"/>') : '') + '</span>',
+          text: on ? T('b_yes') : T('b_no'),
           cmp: on ? 1 : 0,
         };
       }
@@ -391,7 +391,7 @@
         case 'Max': return nums.length ? formatNumber(sorted[sorted.length - 1]) : '–';
         case 'Range':
           if (!nums.length) return '–';
-          if (kind === 'date') return formatNumber(Math.round((sorted[sorted.length - 1] - sorted[0]) / 86400000)) + ' Tage';
+          if (kind === 'date') return T('b_days', { n: formatNumber(Math.round((sorted[sorted.length - 1] - sorted[0]) / 86400000)) });
           return formatNumber(sorted[sorted.length - 1] - sorted[0]);
         case 'Stddev': {
           if (!nums.length) return '–';
@@ -426,14 +426,14 @@
     viewBtn.setAttribute('aria-haspopup', 'menu');
     const countEl = el('span', 'base-count');
     const actions = el('div', 'base-actions');
-    const sortBtn = toolButton('sort', 'Sortieren');
-    const filterBtn = toolButton('filter', 'Filter');
-    const propsBtn = toolButton('props', 'Eigenschaften');
+    const sortBtn = toolButton('sort', T('b_sort'));
+    const filterBtn = toolButton('filter', T('b_filter'));
+    const propsBtn = toolButton('props', T('b_properties'));
     const searchWrap = el('label', 'base-search', ICON.search);
     const searchInput = el('input');
     searchInput.type = 'search';
-    searchInput.placeholder = 'Suchen…';
-    searchInput.setAttribute('aria-label', 'In dieser Ansicht suchen');
+    searchInput.placeholder = T('b_search');
+    searchInput.setAttribute('aria-label', T('b_search_label'));
     searchWrap.appendChild(searchInput);
     [sortBtn, filterBtn, propsBtn, searchWrap].forEach(function (b) { actions.appendChild(b); });
     [viewBtn, countEl, actions].forEach(function (b) { toolbar.appendChild(b); });
@@ -460,7 +460,7 @@
 
     // ── View switcher ─────────────────────────────────────────────────────────
     function viewType(v) { return v.type === 'cards' || v.type === 'list' ? v.type : 'table'; }
-    function viewName(v, i) { return v.name || (i === 0 && views.length === 1 ? 'Ansicht' : 'Ansicht ' + (i + 1)); }
+    function viewName(v, i) { return v.name || (i === 0 && views.length === 1 ? T('b_view') : T('b_view_n', { n: i + 1 })); }
 
     viewBtn.addEventListener('click', function () {
       popover(viewBtn, app, function (box) {
@@ -490,7 +490,7 @@
     // ── Shared bits for the popovers ──────────────────────────────────────────
     function propSelect(selected, withNone) {
       const s = el('select', 'base-select');
-      if (withNone) s.appendChild(new Option('Keine', ''));
+      if (withNone) s.appendChild(new Option(T('b_none'), ''));
       const props = allProperties();
       if (selected && !props.some(function (p) { return p.toLowerCase() === selected.toLowerCase(); })) props.unshift(selected);
       props.forEach(function (id) {
@@ -502,7 +502,7 @@
     }
     function dirLabels(kind) {
       return {
-        date: ['Alt → neu', 'Neu → alt'], number: ['1 → 9', '9 → 1'], bool: ['Nein zuerst', 'Ja zuerst'],
+        date: [T('b_dir_old_new'), T('b_dir_new_old')], number: ['1 → 9', '9 → 1'], bool: [T('dir_no_first'), T('dir_yes_first')],
       }[kind] || ['A → Z', 'Z → A'];
     }
     function dirSelect(prop, desc) {
@@ -515,8 +515,8 @@
     function removeButton(onClick) {
       const b = el('button', 'base-icon-btn', ICON.x);
       b.type = 'button';
-      b.title = 'Entfernen';
-      b.setAttribute('aria-label', 'Entfernen');
+      b.title = T('remove_condition');
+      b.setAttribute('aria-label', T('remove_condition'));
       b.addEventListener('click', onClick);
       return b;
     }
@@ -543,14 +543,14 @@
         row.appendChild(removeButton(function () { st.sort.splice(i, 1); render(); buildSort(box); }));
         box.appendChild(row);
       });
-      if (!st.sort.length) box.appendChild(el('div', 'base-pop-hint', 'Nach Name (A → Z).'));
-      box.appendChild(addButton('Sortierung hinzufügen', function () {
+      if (!st.sort.length) box.appendChild(el('div', 'base-pop-hint', esc(T('b_sort_hint'))));
+      box.appendChild(addButton(T('b_add_sort'), function () {
         st.sort.push({ prop: 'file.name', desc: false });
         render();
         buildSort(box);
       }));
 
-      box.appendChild(el('div', 'base-pop-title', 'Gruppieren nach'));
+      box.appendChild(el('div', 'base-pop-title', esc(T('b_group_by'))));
       const row = el('div', 'base-pop-row');
       const prop = propSelect(st.group && st.group.prop, true);
       prop.addEventListener('change', function () {
@@ -568,7 +568,7 @@
       box.appendChild(resetLink(box, buildSort));
     }
     function resetLink(box, rebuild) {
-      const b = el('button', 'base-reset', 'Auf Ansicht zurücksetzen');
+      const b = el('button', 'base-reset', esc(T('b_reset')));
       b.type = 'button';
       b.addEventListener('click', function () {
         const keepSearch = state().search;
@@ -588,9 +588,9 @@
       const head = el('div', 'base-pop-title base-pop-title-row');
       head.appendChild(el('span', '', 'Filter'));
       const match = el('select', 'base-select base-select-match');
-      match.appendChild(new Option('Alle Bedingungen', 'all', false, st.match === 'all'));
-      match.appendChild(new Option('Mindestens eine', 'any', false, st.match === 'any'));
-      match.setAttribute('aria-label', 'Welche Bedingungen müssen zutreffen');
+      match.appendChild(new Option(T('b_all_conditions'), 'all', false, st.match === 'all'));
+      match.appendChild(new Option(T('b_any_condition'), 'any', false, st.match === 'any'));
+      match.setAttribute('aria-label', T('b_match_label'));
       match.addEventListener('change', function () { st.match = match.value; render(); });
       head.appendChild(match);
       box.appendChild(head);
@@ -603,7 +603,7 @@
         OPERATORS.forEach(function (o) { op.appendChild(new Option(o[1], o[0], false, o[0] === c.op)); });
         const input = el('input', 'base-input');
         input.type = 'text';
-        input.placeholder = 'Wert';
+        input.placeholder = T('b_value');
         input.value = c.value || '';
         input.hidden = c.op === 'empty' || c.op === 'not_empty';
         prop.addEventListener('change', function () { c.prop = prop.value; render(); });
@@ -619,8 +619,8 @@
         row.appendChild(removeButton(function () { st.filters.splice(i, 1); render(); buildFilter(box); }));
         box.appendChild(row);
       });
-      if (!st.filters.length) box.appendChild(el('div', 'base-pop-hint', 'Die Filter der Base selbst gelten immer; hier lassen sich die Ergebnisse weiter eingrenzen.'));
-      box.appendChild(addButton('Filter hinzufügen', function () {
+      if (!st.filters.length) box.appendChild(el('div', 'base-pop-hint', esc(T('b_filter_hint'))));
+      box.appendChild(addButton(T('b_add_filter'), function () {
         st.filters.push({ prop: 'file.name', op: 'contains', value: '' });
         buildFilter(box);
         const inputs = box.querySelectorAll('.base-filter-row .base-input');
@@ -635,8 +635,8 @@
       box.innerHTML = '';
       const search = el('input', 'base-input base-props-search');
       search.type = 'search';
-      search.placeholder = 'Eigenschaft suchen…';
-      search.setAttribute('aria-label', 'Eigenschaft suchen');
+      search.placeholder = T('b_prop_search');
+      search.setAttribute('aria-label', T('b_prop_search_label'));
       box.appendChild(search);
       const list = el('div', 'base-props-list');
       box.appendChild(list);
@@ -667,7 +667,7 @@
           if (label(id) !== id) row.appendChild(el('small', 'base-prop-id', esc(id)));
           list.appendChild(row);
         });
-        if (!list.children.length) list.appendChild(el('div', 'base-pop-hint', 'Keine passende Eigenschaft.'));
+        if (!list.children.length) list.appendChild(el('div', 'base-pop-hint', esc(T('b_no_prop'))));
       }
       search.addEventListener('input', fill);
       fill();
@@ -688,14 +688,14 @@
           box.appendChild(b);
         };
         const sortedHere = st.sort.length === 1 && st.sort[0].prop === id ? st.sort[0] : null;
-        item(ICON.up, 'Sortieren: ' + labels[0], function () { st.sort = [{ prop: id, desc: false }]; render(); }, sortedHere && !sortedHere.desc);
-        item(ICON.down, 'Sortieren: ' + labels[1], function () { st.sort = [{ prop: id, desc: true }]; render(); }, sortedHere && sortedHere.desc);
-        if (st.group && st.group.prop === id) item(ICON.group, 'Gruppierung aufheben', function () { st.group = null; render(); });
-        else item(ICON.group, 'Danach gruppieren', function () { st.group = { prop: id, desc: false }; render(); });
-        box.appendChild(el('div', 'base-pop-title', 'Zusammenfassung'));
+        item(ICON.up, T('b_sort_by', { dir: labels[0] }), function () { st.sort = [{ prop: id, desc: false }]; render(); }, sortedHere && !sortedHere.desc);
+        item(ICON.down, T('b_sort_by', { dir: labels[1] }), function () { st.sort = [{ prop: id, desc: true }]; render(); }, sortedHere && sortedHere.desc);
+        if (st.group && st.group.prop === id) item(ICON.group, T('b_ungroup'), function () { st.group = null; render(); });
+        else item(ICON.group, T('b_group_here'), function () { st.group = { prop: id, desc: false }; render(); });
+        box.appendChild(el('div', 'base-pop-title', esc(T('b_summary'))));
         const select = el('select', 'base-select');
-        select.setAttribute('aria-label', 'Zusammenfassung für ' + label(id));
-        select.appendChild(new Option('Keine', ''));
+        select.setAttribute('aria-label', T('b_summary_for', { prop: label(id) }));
+        select.appendChild(new Option(T('b_none'), ''));
         summaryOptions(kind).forEach(function (k) { select.appendChild(new Option(SUMMARIES[k][0], k, false, st.summaries[id] === k)); });
         select.addEventListener('change', function () {
           if (select.value) st.summaries[id] = select.value; else delete st.summaries[id];
@@ -707,7 +707,7 @@
         box.appendChild(wrap);
         const sep = el('div', 'base-menu-sep');
         box.appendChild(sep);
-        item(ICON.eyeOff, 'Spalte ausblenden', function () {
+        item(ICON.eyeOff, T('b_hide_column'), function () {
           st.columns = st.columns.filter(function (c) { return c !== id; });
           render();
         });
@@ -722,21 +722,21 @@
       const type = viewType(view);
 
       viewBtn.innerHTML = ICON[type] + '<span>' + esc(viewName(view, viewIndex)) + '</span>' + ICON.chevron;
-      viewBtn.title = views.length > 1 ? 'Ansicht wechseln' : 'Ansicht';
+      viewBtn.title = views.length > 1 ? T('b_switch_view') : T('b_view');
       let count = res.matched + (res.matched === 1 ? ' Ergebnis' : ' Ergebnisse');
-      if (res.limited) count = res.rows.length + ' von ' + res.matched + ' Ergebnissen';
+      if (res.limited) count = T('b_limited', { shown: res.rows.length, matched: res.matched });
       countEl.textContent = count;
-      countEl.title = res.matched !== res.total ? res.total + ' Notizen in dieser Ansicht, ' + res.matched + ' nach Suche/Filter' : '';
+      countEl.title = res.matched !== res.total ? T('b_count_title', { total: res.total, matched: res.matched }) : '';
       setBadge(sortBtn, st.sort.length + (st.group ? 1 : 0));
       setBadge(filterBtn, st.filters.filter(function (c) { return c.prop; }).length);
       if (searchInput.value !== st.search) searchInput.value = st.search;
 
       body.innerHTML = '';
       if (view.type && ['table', 'cards', 'list'].indexOf(view.type) === -1) {
-        body.appendChild(el('div', 'base-note', 'Die Ansicht „' + esc(view.type) + '“ wird hier als Tabelle angezeigt.'));
+        body.appendChild(el('div', 'base-note', esc(T('b_as_table', { type: view.type }))));
       }
       if (!res.rows.length) {
-        body.appendChild(el('div', 'base-empty', res.total ? 'Keine Treffer für Suche oder Filter.' : 'Keine Ergebnisse.'));
+        body.appendChild(el('div', 'base-empty', esc(res.total ? T('b_no_match') : T('b_no_results'))));
         return;
       }
       const columns = st.columns.length ? st.columns : ['file.name'];
@@ -747,7 +747,7 @@
 
     function groupHeading(group, colspan) {
       const v = group.value;
-      const text = v.cmp == null ? '<span class="base-group-empty">(leer)</span>' : (v.kind === 'bool' ? esc(v.text) : (v.html || esc(v.text)));
+      const text = v.cmp == null ? '<span class="base-group-empty">' + esc(T('b_group_empty')) + '</span>' : (v.kind === 'bool' ? esc(v.text) : (v.html || esc(v.text)));
       const inner = '<span class="base-group-label">' + text + '</span><span class="base-group-count">' + group.rows.length + '</span>';
       if (colspan) return '<tr class="base-group-row"><td colspan="' + colspan + '">' + inner + '</td></tr>';
       return '<div class="base-group-heading">' + inner + '</div>';
@@ -766,7 +766,7 @@
       let html = '<colgroup>' + columns.map(function (id) { return '<col style="width:' + widthOf(id) + 'px">'; }).join('') + '</colgroup><thead><tr>';
       columns.forEach(function (id) {
         const rule = st.sort.find(function (r) { return r.prop === id; });
-        const arrow = rule ? '<span class="base-sort-arrow" title="Sortiert">' + (rule.desc ? ICON.down : ICON.up) + '</span>' : '';
+        const arrow = rule ? '<span class="base-sort-arrow" title="' + esc(T('b_sorted')) + '">' + (rule.desc ? ICON.down : ICON.up) + '</span>' : '';
         html += '<th data-prop="' + esc(id) + '" scope="col"><button type="button" class="base-th" aria-haspopup="menu">' +
           '<span class="base-th-icon">' + (ICON.kind[kinds[id]] || ICON.kind.text) + '</span>' +
           '<span class="base-th-label">' + esc(label(id)) + '</span>' + arrow + '</button>' +
@@ -776,7 +776,7 @@
       const rowHtml = function (n) {
         return '<tr>' + columns.map(function (id) {
           const v = value(n, id);
-          const title = kinds[id] === 'formula' ? ' title="Formeln werden hier nicht berechnet"' : '';
+          const title = kinds[id] === 'formula' ? ' title="' + esc(T('b_formula')) + '"' : '';
           return '<td class="base-cell base-kind-' + v.kind + '"' + title + '>' + v.html + '</td>';
         }).join('') + '</tr>';
       };
