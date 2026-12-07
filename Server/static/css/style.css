@@ -438,7 +438,7 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 
 .note-header { margin-bottom: 1.75rem; }
 
-/* ── Floating note actions (download, propose) ─ */
+/* ── Floating note actions (download, language, propose) ─ */
 /* Zero-height sticky anchor: follows the scroll without taking layout space. */
 .note-actions-anchor {
   position: sticky;
@@ -502,7 +502,7 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .note-action:focus-visible::after { opacity: 1; }
 .note-action[aria-expanded="true"]::after { opacity: 0; }
 
-.download-menu {
+.note-menu {
   position: absolute;
   right: calc(100% + 10px);
   top: -0.3rem;
@@ -513,8 +513,8 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   border-radius: 0.75rem;
   box-shadow: var(--shadow-modal);
 }
-.download-menu[hidden] { display: none; }
-.download-menu-title {
+.note-menu[hidden] { display: none; }
+.note-menu-title {
   padding: 0.3rem 0.55rem 0.4rem;
   font-size: 0.68rem;
   font-weight: 600;
@@ -522,7 +522,7 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   text-transform: uppercase;
   color: var(--gray);
 }
-.download-menu a {
+.note-menu a {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -533,10 +533,10 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   text-decoration: none;
   white-space: nowrap;
 }
-.download-menu a:hover,
-.download-menu a:focus-visible { background: var(--ctp-surface0); text-decoration: none; }
-.download-menu svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--ctp-overlay2); }
-.download-menu small {
+.note-menu a:hover,
+.note-menu a:focus-visible { background: var(--ctp-surface0); text-decoration: none; }
+.note-menu svg { width: 15px; height: 15px; flex-shrink: 0; color: var(--ctp-overlay2); }
+.note-menu small {
   margin-left: auto;
   padding-left: 0.75rem;
   font-family: var(--font-mono);
@@ -1659,7 +1659,7 @@ body.right-collapsed .right-sidebar .sidebar-scroll { display: none; }
     top: calc(100% + 8px);
     transform: translateX(-50%);
   }
-  .download-menu {
+  .note-menu {
     right: auto;
     left: 50%;
     top: calc(100% + 8px);
@@ -2148,51 +2148,32 @@ body.base-resizing { cursor: col-resize; user-select: none; }
   .base-filter-row { flex-wrap: wrap; }
 }
 
-/* ── Language switcher ─────────────────────────────────────────────────────── */
-.lang-switch { position: relative; }
-.lang-switch > summary { list-style: none; gap: 0.25rem; }
-.lang-switch > summary::-webkit-details-marker { display: none; }
-.lang-switch-code { font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em; }
-.lang-switch-menu {
+/* ── Language switcher (floating note actions, templates/lang_switch.html) ── */
+.lang-action-code {
   position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 50;
-  min-width: 190px;
-  padding: 0.35rem;
+  right: 1px;
+  bottom: 1px;
+  padding: 0 2px;
+  border-radius: 3px;
   background: var(--bg-card);
-  border: var(--border-panel);
-  border-radius: 0.75rem;
-  box-shadow: var(--shadow-modal);
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: var(--ctp-overlay2);
 }
-.lang-switch-title {
-  padding: 0.3rem 0.55rem 0.4rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--gray);
-}
-.lang-switch-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.4rem 0.55rem;
-  border-radius: var(--radius);
-  color: var(--dark);
-  font-size: 0.86rem;
-  text-decoration: none;
-}
-.lang-switch-item:hover,
-.lang-switch-item:focus-visible { background: var(--ctp-surface0); text-decoration: none; }
-.lang-switch-item small { margin-left: auto; color: var(--gray); font-size: 0.7rem; }
-.lang-switch-item.is-current { color: var(--interactive-accent); font-weight: 600; }
-.lang-switch-hint {
+.note-action:hover .lang-action-code,
+.note-action[aria-expanded="true"] .lang-action-code { color: var(--dark); background: var(--ctp-surface0); }
+.lang-menu { min-width: 210px; }
+.lang-menu a.is-current { color: var(--interactive-accent); font-weight: 600; }
+.lang-menu-hint {
   margin-top: 0.25rem;
   padding: 0.35rem 0.55rem 0.2rem;
   border-top: var(--border-panel);
   font-size: 0.7rem;
   color: var(--gray);
+  white-space: normal;
+  max-width: 230px;
 }
 
 /* ── Machine-translation notice ────────────────────────────────────────────── */

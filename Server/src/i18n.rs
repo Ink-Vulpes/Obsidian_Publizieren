@@ -41,6 +41,8 @@ pub struct I18n {
     /// Languages offered in the switcher, in display order.
     offered: Vec<String>,
     default: String,
+    /// Notes are machine-translated (translation.enabled).
+    translates_notes: bool,
 }
 
 #[derive(Serialize, Clone)]
@@ -120,7 +122,7 @@ impl I18n {
             }
         }
 
-        I18n { locales, offered, default }
+        I18n { locales, offered, default, translates_notes: config.translation.enabled }
     }
 
     fn strings(&self, lang: &str) -> &Value {
@@ -251,6 +253,7 @@ pub fn extend_context(ctx: &mut tera::Context) {
     ctx.insert("lang_name", &language_name(&lang));
     ctx.insert("tr", get().strings(&lang));
     ctx.insert("languages", &languages());
+    ctx.insert("translates_notes", &get().translates_notes);
 }
 
 /// Templates that always render in the request's language.

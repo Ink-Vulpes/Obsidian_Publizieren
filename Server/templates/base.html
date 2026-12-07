@@ -95,7 +95,6 @@
                 </button>
               </form>
               {% endif %}
-              {% include "lang_switch.html" %}
               <button id="darkmode-toggle" class="icon-btn" aria-label="{{ tr.nav.toggle_dark }}" title="{{ tr.nav.toggle_dark }}">
                 <svg id="icon-sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
                 <svg id="icon-moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -108,9 +107,12 @@
 
       <!-- ── MAIN CONTENT ───────────────────────────────── -->
       <main class="center">
-        {% if slug is defined and slug and current_user is defined and current_user %}
-        {% set can_export = current_user.can_download and export_available is defined and export_available %}
-        {% if can_export or current_user.can_propose %}
+        {# Floating actions: download and change proposal on notes, language on every page. #}
+        {% set on_note = slug is defined and slug and current_user is defined and current_user %}
+        {% set can_export = on_note and current_user.can_download and export_available is defined and export_available %}
+        {% set can_propose = on_note and current_user.can_propose %}
+        {% set can_switch_lang = languages is defined and languages | length > 1 %}
+        {% if can_export or can_propose or can_switch_lang %}
         <div class="note-actions-anchor">
           <div class="note-actions" role="toolbar" aria-label="{{ tr.actions.toolbar }}">
             {% if can_export %}
@@ -118,8 +120,8 @@
               <button type="button" class="note-action" id="download-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="download-menu" aria-label="{{ tr.actions.download }}" data-tip="{{ tr.actions.download }}">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               </button>
-              <div class="download-menu" id="download-menu" hidden>
-                <div class="download-menu-title">{{ tr.actions.download_as }}</div>
+              <div class="note-menu download-menu" id="download-menu" hidden>
+                <div class="note-menu-title">{{ tr.actions.download_as }}</div>
                 <a href="/export/md/{{ slug | urlencode }}" download>
                   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                   <span>Markdown</span><small>.md</small>
@@ -147,14 +149,14 @@
               </div>
             </div>
             {% endif %}
-            {% if current_user.can_propose %}
+            {% if can_switch_lang %}{% include "lang_switch.html" %}{% endif %}
+            {% if can_propose %}
             <a class="note-action" href="/propose/{{ slug | urlencode }}" aria-label="{{ tr.actions.propose }}" data-tip="{{ tr.actions.propose }}">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
             </a>
             {% endif %}
           </div>
         </div>
-        {% endif %}
         {% endif %}
         {% block content %}{% endblock %}
       </main>
