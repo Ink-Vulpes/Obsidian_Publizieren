@@ -1,7 +1,8 @@
 // Mermaid diagrams: ```mermaid blocks arrive as <pre><code class="language-mermaid">
-// (comrak) and are drawn here, as Obsidian does. The library is only loaded when a
-// page has a diagram. Blocks added later (canvas cards, DataviewJS output) are
-// picked up too, and diagrams are redrawn when the colour theme changes.
+// (comrak, or DataviewJS output such as dv.paragraph("```mermaid …")) and are drawn
+// here, as Obsidian does. The library is only loaded when a page has a diagram. The
+// first pass runs after DataviewJS; blocks added later (canvas cards, clicks in
+// scripts) are picked up too, and diagrams are redrawn when the colour theme changes.
 (function () {
   'use strict';
 
@@ -84,7 +85,20 @@
 
   window.renderMermaid = function (root) { return render(collect(root)); };
 
-  function start() {
+  // DataviewJS blocks (static/js/dataviewjs.js) may build diagrams from vault data, so the
+  // first pass waits until they have run. A script that never finishes holds it up at most
+  // DATAVIEW_WAIT_MS; anything it adds after that is still drawn by the observer below.
+  const DATAVIEW_WAIT_MS = 15000;
+  function dataviewDone() {
+    if (!window.dataviewjsDone) return Promise.resolve();
+    return Promise.race([
+      Promise.resolve(window.dataviewjsDone).catch(function () {}),
+      new Promise(function (resolve) { setTimeout(resolve, DATAVIEW_WAIT_MS); }),
+    ]);
+  }
+
+  async function start() {
+    await dataviewDone();
     render(collect(document));
 
     // Diagrams in content added later.
