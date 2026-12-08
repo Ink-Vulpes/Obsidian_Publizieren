@@ -22,6 +22,7 @@
   const LANG = window.__LANG__ || document.documentElement.lang || 'de';
   const tr = (key, vars) => (typeof window.T === 'function' ? window.T(key, vars) : key);
   const IMAGE_EXT = /\.(png|jpe?g|gif|svg|webp|avif|bmp)$/i;
+  const FENCE_RE = /^\s*(?:`{3,}|~{3,})/m;
 
   let luxon = null;
 
@@ -539,6 +540,16 @@
     while (i < lines.length) {
       const line = lines[i];
       if (!line.trim()) { i++; continue; }
+      // Fenced code; ```mermaid becomes a diagram (static/js/mermaid.js), as in Obsidian.
+      const fence = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)/.exec(line);
+      if (fence) {
+        const code = [];
+        i++;
+        while (i < lines.length && !(lines[i].trim().startsWith(fence[1]) && lines[i].trim().replace(/[`~]/g, '') === '')) code.push(lines[i++]);
+        i++; // closing fence
+        out.push('<pre><code' + (fence[2] ? ' class="language-' + esc(fence[2].toLowerCase()) + '"' : '') + '>' + esc(code.join('\n')) + '</code></pre>');
+        continue;
+      }
       const heading = /^(#{1,6})\s+(.*)$/.exec(line);
       if (heading) {
         out.push('<h' + heading[1].length + '>' + inlineMarkdown(heading[2]) + '</h' + heading[1].length + '>');
@@ -574,7 +585,7 @@
         continue;
       }
       const para = [];
-      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*\||\s*(?:[-*+]|\d+\.)\s)/.test(lines[i])) para.push(lines[i++]);
+      while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|\s*\||\s*(?:[-*+]|\d+\.)\s|\s*(?:`{3,}|~{3,}))/.test(lines[i])) para.push(lines[i++]);
       out.push(para.map(inlineMarkdown).join('<br>'));
     }
     return out.join('');
@@ -653,7 +664,8 @@
       const node = applyOptions(document.createElement(tag), opts);
       if (text instanceof Node) node.appendChild(text);
       else if (text != null && text !== '') {
-        if (typeof text === 'string') node.innerHTML = /\n/.test(text) && tag === 'div' ? markdownToHtml(text) : inlineMarkdown(text);
+        // Code blocks are rendered whatever the tag, as Obsidian does for dv.span("```mermaid …").
+        if (typeof text === 'string') node.innerHTML = /\n/.test(text) && (tag === 'div' || FENCE_RE.test(text)) ? markdownToHtml(text) : inlineMarkdown(text);
         else node.appendChild(renderValue(text, false));
       }
       ((opts && opts.container) || container).appendChild(node);
@@ -988,5 +1000,7 @@
     }
   }
 
-  start();
+  // static/js/mermaid.js waits for this, so diagrams built from Dataview data are drawn
+  // together with the rest of the page.
+  window.dataviewjsDone = start();
 })();
