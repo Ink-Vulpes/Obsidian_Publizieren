@@ -664,6 +664,29 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
   color: var(--dark);
 }
 
+/* Mermaid diagrams (static/js/mermaid.js) */
+.mermaid-diagram {
+  margin: 1rem 0;
+  overflow-x: auto;
+  text-align: center;
+}
+.mermaid-diagram svg {
+  max-width: 100%;
+  height: auto;
+}
+/* Labels are HTML inside the SVG: keep the note's paragraph and list spacing out. */
+.mermaid-diagram foreignObject p,
+.mermaid-diagram foreignObject div {
+  margin: 0;
+  line-height: 1.5;
+}
+.mermaid-diagram.mermaid-error { text-align: left; }
+.mermaid-error-msg {
+  color: var(--ctp-red);
+  font-size: 0.85rem;
+  margin-bottom: 0.25rem;
+}
+
 .markdown-body table {
   border-collapse: collapse;
   width: 100%;
