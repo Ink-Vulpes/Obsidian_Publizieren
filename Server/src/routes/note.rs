@@ -256,6 +256,56 @@ async fn render_markdown(
 /// from the note's. Returns what the translation banner needs, or `None` when
 /// the note is shown as written without a translation on offer.
 ///
+/// `GET /api/preview/*path` — a note's title and rendered body for the hover previews
+/// of links (`static/js/preview.js`). Same rights as the note page; a note the reader
+/// may not see gets the same 404 as a missing one. A translation is used only when it
+/// is already cached, so hovering over links never starts translation runs.
+pub async fn preview_note(
+    Path(path): Path<String>,
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+) -> Response {
+    let vault = state.vault.read().await;
+    let entry = match vault.notes.get(&path).or_else(|| vault.resolve_note(&path, None)) {
+        Some(e) if crate::routes::api::note_visible(e, &current_user, &state) => e.clone(),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    let note_path = vault.root.join(&entry.path);
+    drop(vault);
+
+    let kind = match entry.kind {
+        NoteKind::Markdown => "markdown",
+        NoteKind::Canvas => "canvas",
+        NoteKind::Excalidraw => "excalidraw",
+        NoteKind::Base => "base",
+    };
+    let (title, html) = if entry.kind == NoteKind::Markdown {
+        let content = tokio::fs::read_to_string(&note_path).await.unwrap_or_default();
+        let vault = state.vault.read().await;
+        let visible = |n: &crate::vault::NoteEntry| crate::routes::api::note_visible(n, &current_user, &state);
+        let parsed = crate::parser::markdown::parse_markdown(&content, &vault, &visible, &entry.slug);
+        drop(vault);
+        let mut text = crate::translate::NoteText {
+            title: if parsed.title.is_empty() { entry.title.clone() } else { parsed.title },
+            html: parsed.html,
+            toc: parsed.toc.into_iter().map(|e| e.title).collect(),
+        };
+        let source = crate::routes::translate::note_language(&state, &entry);
+        let target = crate::i18n::current();
+        if state.translator.wanted(&source, &target) {
+            let key = crate::translate::Translator::cache_key(&source, &target, &text);
+            if let Some(hit) = state.translator.cached(&key).await {
+                text = hit;
+            }
+        }
+        (text.title, text.html)
+    } else {
+        (entry.title.clone(), String::new())
+    };
+
+    axum::Json(json!({ "slug": entry.slug, "title": title, "kind": kind, "html": html })).into_response()
+}
+
 /// With the cache on, a missing translation is not awaited here: the page shows
 /// the original and asks `/api/translate` for it, then reloads. With the cache
 /// off there is nothing to reload from, so the page waits for LibreTranslate.
