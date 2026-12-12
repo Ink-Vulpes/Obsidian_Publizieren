@@ -170,6 +170,7 @@ async fn main() -> anyhow::Result<()> {
         // Protected REST routes (file ops, search, graph – used by note pages)
         .route("/", get(routes::note::index))
         .route("/note/*path", get(routes::note::render_note))
+        .route("/api/preview/*path", get(routes::note::preview_note))
         .route("/export/:format/*slug", get(routes::export::export_note))
         .route("/search", get(routes::note::search_page))
         .route("/api/graph", get(routes::api::graph_data))

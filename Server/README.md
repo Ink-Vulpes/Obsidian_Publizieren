@@ -14,6 +14,7 @@ A Rust web server that renders an Obsidian vault in the browser. Notes are read 
 - **Obsidian Markdown** — wikilinks (`[[Note]]`, `[[Note|Alias]]`, `[[Note#Heading]]`), callouts, footnotes, tags, heading anchors, `==highlights==` (with 🔴🟠🟡🟢🔵🟣 colour prefixes)
 - **Math** — `$inline$` and `$$block$$` via MathJax 3
 - **Mermaid** — ` ```mermaid ` blocks are drawn in the browser (Mermaid 11, follows the light/dark theme), also when a DataviewJS block builds them from vault data (`dv.paragraph("```mermaid …")`); a faulty diagram shows its error and source. Exports keep the source as a code block
+- **Link previews** — resting the pointer on a link to a note shows that note in a popover, as in Obsidian (links inside open further previews; not on touch screens). Same rights as the note page; translations are shown when already cached
 - **Embeds** — images, PDFs, Excalidraw drawings (inline as SVG), YouTube links as privacy-friendly iframes
 - **Canvas** (`.canvas`) — interactive viewer with pan and zoom
 - **Excalidraw** (`.excalidraw`) — rendered with the Excalifont

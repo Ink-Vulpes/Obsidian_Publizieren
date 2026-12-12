@@ -2376,3 +2376,53 @@ body.base-resizing { cursor: col-resize; user-select: none; }
 }
 @keyframes translation-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .translation-spinner { animation: none; } }
+
+/* ── Hover previews of note links (static/js/preview.js) ─────────────────── */
+.hover-preview {
+  position: fixed;
+  z-index: 1000;
+  overflow-y: auto;
+  background: var(--bg-card);
+  border: var(--border-panel);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-modal);
+  padding: 0.75rem 1rem 1rem;
+  font-size: 0.9rem;
+  animation: hover-preview-in 0.12s ease-out;
+}
+@keyframes hover-preview-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+.hover-preview-title {
+  display: block;
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--dark);
+  text-decoration: none;
+  margin-bottom: 0.5rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--lightgray);
+}
+.hover-preview-title:hover { color: var(--secondary, var(--ctp-mauve)); }
+.hover-preview-body { font-size: 0.9rem; }
+.hover-preview-body > * + * { margin-top: 0.7rem; }
+.hover-preview-body :is(h1, h2, h3, h4, h5, h6) { margin-top: 1rem; }
+.hover-preview-body > :first-child { margin-top: 0; }
+.hover-preview-body h1 { font-size: 1.3rem; }
+.hover-preview-body h2 { font-size: 1.15rem; }
+.hover-preview-body h3, .hover-preview-body h4 { font-size: 1rem; }
+.hover-preview-body img { max-width: 100%; height: auto; }
+.hover-preview-body .anchor-link { display: none; }
+.hover-preview-status,
+.hover-preview-placeholder {
+  color: var(--gray, var(--text-muted));
+  font-style: italic;
+}
+.hover-preview-placeholder {
+  border: 1px dashed var(--lightgray);
+  border-radius: var(--radius);
+  padding: 0.5rem 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) { .hover-preview { animation: none; } }
