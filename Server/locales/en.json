@@ -143,10 +143,12 @@
     "view": "View",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out",
-    "fit": "Show everything"
+    "fit": "Show everything",
+    "fullscreen": "Full screen"
   },
   "excalidraw": {
-    "loading": "Loading drawing…"
+    "loading": "Loading drawing…",
+    "viewport": "Drawing. Drag or scroll to pan, Ctrl + scroll to zoom, plus/minus/0 on the keyboard."
   },
   "propose": {
     "page_title": "Change proposal: {title}",

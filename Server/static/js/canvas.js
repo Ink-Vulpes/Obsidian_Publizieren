@@ -254,38 +254,7 @@
     }
   });
 
-  // ── Pan & zoom ─────────────────────────────────────────────────────────────
-  const MIN_SCALE = 0.1, MAX_SCALE = 3;
-  let scale = 1, tx = 0, ty = 0;
-
-  function apply() {
-    world.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + scale + ')';
-    // Dot grid moves with the canvas, like in Obsidian.
-    let grid = 20 * scale;
-    while (grid < 12) grid *= 2; // coarser dots when zoomed out
-    viewport.style.backgroundSize = grid + 'px ' + grid + 'px';
-    viewport.style.backgroundPosition = tx + 'px ' + ty + 'px';
-    zoomLabel.textContent = Math.round(scale * 100) + ' %';
-  }
-  function zoomAt(factor, cx, cy) {
-    const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * factor));
-    tx = cx - (cx - tx) * (next / scale);
-    ty = cy - (cy - ty) * (next / scale);
-    scale = next;
-    apply();
-  }
-  function fit() {
-    const w = viewport.clientWidth, h = viewport.clientHeight;
-    const bw = maxX - minX + 2 * MARGIN, bh = maxY - minY + 2 * MARGIN;
-    scale = Math.min(1, Math.max(MIN_SCALE, Math.min(w / bw, h / bh)));
-    tx = (w - (maxX - minX) * scale) / 2 - minX * scale;
-    ty = (h - (maxY - minY) * scale) / 2 - minY * scale;
-    apply();
-  }
-  function center() {
-    return [viewport.clientWidth / 2, viewport.clientHeight / 2];
-  }
-
+  // ── Pan & zoom (static/js/panzoom.js) ──────────────────────────────────────
   /** True if a wheel event should scroll the card content instead of the canvas. */
   function cardScrolls(target, dy) {
     const content = target.closest && target.closest('.canvas-node-content');
@@ -293,102 +262,24 @@
     return dy < 0 ? content.scrollTop > 0 : content.scrollTop + content.clientHeight < content.scrollHeight - 1;
   }
 
-  viewport.addEventListener('wheel', function (e) {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const r = viewport.getBoundingClientRect();
-      zoomAt(Math.exp(-e.deltaY * 0.0025), e.clientX - r.left, e.clientY - r.top);
-      return;
-    }
-    if (cardScrolls(e.target, e.deltaY)) return;
-    e.preventDefault();
-    tx -= e.deltaX;
-    ty -= e.deltaY;
-    apply();
-  }, { passive: false });
-
-  // Drag to pan (mouse, pen, one finger); two fingers pinch-zoom.
-  const pointers = new Map();
-  let moved = false, pinchDist = 0;
-  viewport.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0) return;
-    if (e.target.closest('input, select, textarea, button, [contenteditable]')) return; // e.g. controls of an embedded base
-    if (e.target.closest('.canvas-node-content') && e.pointerType === 'mouse' && window.getSelection().toString()) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 1) moved = false;
-    if (pointers.size === 2) {
-      const p = Array.from(pointers.values());
-      pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-    }
+  window.PanZoom(viewport, world, {
+    bounds: function () { return { x: minX, y: minY, w: maxX - minX, h: maxY - minY }; },
+    margin: MARGIN,
+    minScale: 0.1,
+    maxScale: 3,
+    controls: document.querySelector('.canvas-controls'),
+    zoomLabel: zoomLabel,
+    scrolls: cardScrolls,
+    // Selecting text in a card must not drag the canvas.
+    ignore: function (e) {
+      return !!(e.target.closest('.canvas-node-content') && e.pointerType === 'mouse' && window.getSelection().toString());
+    },
+    onChange: function (v) {
+      // Dot grid moves with the canvas, like in Obsidian.
+      let grid = 20 * v.scale;
+      while (grid < 12) grid *= 2; // coarser dots when zoomed out
+      viewport.style.backgroundSize = grid + 'px ' + grid + 'px';
+      viewport.style.backgroundPosition = v.tx + 'px ' + v.ty + 'px';
+    },
   });
-  window.addEventListener('pointermove', function (e) {
-    const prev = pointers.get(e.pointerId);
-    if (!prev) return;
-    const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
-    if (!moved && Math.hypot(dx, dy) < 4) return; // still a click
-    if (!moved) {
-      moved = true;
-      viewport.classList.add('is-panning');
-      if (viewport.setPointerCapture) { try { viewport.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
-    }
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pointers.size === 2) {
-      const p = Array.from(pointers.values());
-      const dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      const r = viewport.getBoundingClientRect();
-      if (pinchDist) zoomAt(dist / pinchDist, (p[0].x + p[1].x) / 2 - r.left, (p[0].y + p[1].y) / 2 - r.top);
-      pinchDist = dist;
-      return;
-    }
-    tx += dx;
-    ty += dy;
-    apply();
-  });
-  function release(e) {
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinchDist = 0;
-    if (!pointers.size) viewport.classList.remove('is-panning');
-  }
-  window.addEventListener('pointerup', release);
-  window.addEventListener('pointercancel', release);
-  // A drag that started on a link must not open it.
-  viewport.addEventListener('click', function (e) {
-    if (moved) {
-      e.preventDefault();
-      e.stopPropagation();
-      moved = false;
-    }
-  }, true);
-
-  viewport.addEventListener('keydown', function (e) {
-    if (e.target !== viewport) return;
-    const step = 60;
-    const c = center();
-    switch (e.key) {
-      case '+': case '=': zoomAt(1.2, c[0], c[1]); break;
-      case '-': zoomAt(1 / 1.2, c[0], c[1]); break;
-      case '0': fit(); break;
-      case 'ArrowLeft': tx += step; apply(); break;
-      case 'ArrowRight': tx -= step; apply(); break;
-      case 'ArrowUp': ty += step; apply(); break;
-      case 'ArrowDown': ty -= step; apply(); break;
-      default: return;
-    }
-    e.preventDefault();
-  });
-
-  document.querySelectorAll('.canvas-controls [data-act]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      const c = center();
-      if (btn.dataset.act === 'zoom-in') zoomAt(1.25, c[0], c[1]);
-      else if (btn.dataset.act === 'zoom-out') zoomAt(1 / 1.25, c[0], c[1]);
-      else fit();
-    });
-  });
-
-  fit();
-  // Re-fit once when the layout settles (fonts, sidebars) unless the reader moved.
-  let touched = false;
-  ['wheel', 'pointerdown', 'keydown'].forEach(function (t) { viewport.addEventListener(t, function () { touched = true; }, { once: true }); });
-  window.addEventListener('load', function () { if (!touched) fit(); });
 })();

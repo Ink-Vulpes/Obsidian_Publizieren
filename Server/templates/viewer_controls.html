@@ -1,0 +1,17 @@
+{# Zoom buttons of the canvas and Excalidraw viewers; static/js/panzoom.js wires them up. #}
+<div class="canvas-controls" role="toolbar" aria-label="{{ tr.canvas.view }}">
+  <button type="button" data-act="zoom-in" title="{{ tr.canvas.zoom_in }} (+)" aria-label="{{ tr.canvas.zoom_in }}">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <button type="button" data-act="zoom-out" title="{{ tr.canvas.zoom_out }} (−)" aria-label="{{ tr.canvas.zoom_out }}">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg>
+  </button>
+  <button type="button" data-act="fit" title="{{ tr.canvas.fit }} (0)" aria-label="{{ tr.canvas.fit }}">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+  </button>
+  <button type="button" data-act="fullscreen" title="{{ tr.canvas.fullscreen }}" aria-label="{{ tr.canvas.fullscreen }}" aria-pressed="false">
+    <svg class="icon-enter" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+    <svg class="icon-exit" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg>
+  </button>
+  <span class="canvas-zoom-level" id="canvas-zoom-level" aria-live="polite">100 %</span>
+</div>

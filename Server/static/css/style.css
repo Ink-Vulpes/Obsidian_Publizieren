@@ -1100,17 +1100,37 @@ a:hover { color: var(--tertiary); text-decoration: underline; }
 .canvas-controls button:hover { background: var(--ctp-surface0); color: var(--dark); }
 .canvas-controls svg { width: 16px; height: 16px; }
 .canvas-zoom-level { min-width: 3.2rem; padding: 0 6px; text-align: center; font-size: 0.78rem; color: var(--gray); font-variant-numeric: tabular-nums; }
+.canvas-controls [data-act="fullscreen"] .icon-exit,
+.canvas-app.is-fullscreen .canvas-controls [data-act="fullscreen"] .icon-enter { display: none; }
+.canvas-app.is-fullscreen .canvas-controls [data-act="fullscreen"] .icon-exit { display: block; }
 
-/* ── Excalidraw ──────────────────────────────── */
-.excalidraw-container {
-  width: 100%;
-  min-height: 200px;
-  background: #ffffff;
-  border: var(--border-panel);
-  border-radius: var(--radius);
-  overflow: hidden;
-  padding: 8px;
+/* Full screen (button in templates/viewer_controls.html); without the Fullscreen API
+   the viewer fills the window instead (panzoom.js). */
+.canvas-app:fullscreen { background: var(--bg-page); }
+.canvas-app.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: var(--bg-page);
 }
+html.viewer-filling, html.viewer-filling body { overflow: hidden; }
+.canvas-app.is-fullscreen .canvas-viewport {
+  height: 100%;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+}
+.canvas-app.is-fullscreen .canvas-controls { right: 16px; bottom: 16px; }
+
+/* ── Excalidraw (drawing page; zoom from static/js/panzoom.js) ─ */
+.excalidraw-article { max-width: none; }
+/* Drawings are always light on white (see excalidraw-embed.js), so no dot grid. */
+.excalidraw-viewport {
+  background: #ffffff;
+  background-image: none;
+}
+.excalidraw-world { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.excalidraw-viewport .excalidraw-error { padding: 1rem; }
 
 /* ── Badges ──────────────────────────────────── */
 .badge {
@@ -2426,3 +2446,11 @@ body.base-resizing { cursor: col-resize; user-select: none; }
   padding: 0.5rem 0.75rem;
 }
 @media (prefers-reduced-motion: reduce) { .hover-preview { animation: none; } }
+
+/* Links in Excalidraw drawings (resolved in excalidraw-embed.js) */
+.excalidraw-world a.excalidraw-link,
+.excalidraw-embed a.excalidraw-link { cursor: pointer; }
+.excalidraw-world a.excalidraw-link:hover,
+.excalidraw-embed a.excalidraw-link:hover { opacity: 0.75; }
+.excalidraw-world a.excalidraw-link-broken,
+.excalidraw-embed a.excalidraw-link-broken { cursor: inherit; }

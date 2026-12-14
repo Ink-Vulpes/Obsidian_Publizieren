@@ -306,6 +306,119 @@ pub async fn preview_note(
     axum::Json(json!({ "slug": entry.slug, "title": title, "kind": kind, "html": html })).into_response()
 }
 
+#[derive(serde::Deserialize)]
+pub struct ResolveLinksBody {
+    /// Slug of the file the links are in; relative links resolve from there.
+    #[serde(default)]
+    from: String,
+    links: Vec<String>,
+}
+
+/// Most links one request resolves; a drawing with more keeps the rest unresolved.
+const MAX_RESOLVE_LINKS: usize = 500;
+
+/// `POST /api/resolve-links` — turns the raw links of an Excalidraw drawing
+/// (`[[Note#Heading|Alias]]`, `obsidian://open?…&file=…`, URLs) into addresses on this
+/// site (`static/js/excalidraw-embed.js`). Only notes the reader may see resolve, so the
+/// endpoint cannot be used to probe for hidden notes; anything else maps to `null`.
+pub async fn resolve_links(
+    State(state): State<AppState>,
+    Extension(current_user): Extension<CurrentUser>,
+    axum::Json(body): axum::Json<ResolveLinksBody>,
+) -> Response {
+    use crate::parser::markdown::{resolve_wikilink, LinkTarget};
+
+    let vault = state.vault.read().await;
+    let mut out = serde_json::Map::new();
+    for raw in body.links.iter().take(MAX_RESOLVE_LINKS) {
+        let resolved = match parse_link(raw) {
+            Some(ParsedLink::External(url)) => Some(json!({ "href": url, "kind": "external" })),
+            Some(ParsedLink::Wiki { target, heading }) => {
+                match resolve_wikilink(&target, heading.as_deref(), &vault, &body.from) {
+                    Some(LinkTarget::Note(note, href))
+                        if crate::routes::api::note_visible(note, &current_user, &state) =>
+                    {
+                        Some(json!({ "href": href, "kind": "note" }))
+                    }
+                    Some(LinkTarget::Asset(href)) => Some(json!({ "href": href, "kind": "asset" })),
+                    _ => None,
+                }
+            }
+            None => None,
+        };
+        out.insert(raw.clone(), resolved.unwrap_or(serde_json::Value::Null));
+    }
+    axum::Json(json!({ "links": out })).into_response()
+}
+
+#[derive(Debug, PartialEq)]
+enum ParsedLink {
+    External(String),
+    Wiki { target: String, heading: Option<String> },
+}
+
+/// Reads one link as Excalidraw stores it on an element.
+fn parse_link(raw: &str) -> Option<ParsedLink> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let lower = raw.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:") {
+        return Some(ParsedLink::External(raw.to_string()));
+    }
+    let inner = if let Some(rest) = lower.strip_prefix("obsidian://") {
+        // obsidian://open?vault=…&file=Folder%2FNote — the vault name does not matter here.
+        let query = rest.split_once('?')?.1;
+        let start = raw.len() - query.len();
+        let file = raw[start..].split('&').find_map(|p| p.strip_prefix("file="))?;
+        urlencoding::decode(&file.replace('+', " ")).ok()?.into_owned()
+    } else {
+        let s = raw.strip_prefix('!').unwrap_or(raw);
+        s.strip_prefix("[[").and_then(|s| s.strip_suffix("]]")).unwrap_or(s).to_string()
+    };
+    // Other schemes (file:, javascript:, …) are never followed.
+    if inner.contains("://") || inner.to_ascii_lowercase().starts_with("javascript:") {
+        return None;
+    }
+    let path = inner.split('|').next().unwrap_or("").trim();
+    let (target, heading) = match path.split_once('#') {
+        Some((t, h)) => (t.trim(), Some(h.trim().to_string()).filter(|h| !h.is_empty())),
+        None => (path, None),
+    };
+    if target.is_empty() {
+        return None; // `[[#Heading]]` points into the drawing itself
+    }
+    Some(ParsedLink::Wiki { target: target.to_string(), heading })
+}
+
+#[cfg(test)]
+mod link_tests {
+    use super::*;
+
+    fn wiki(t: &str, h: Option<&str>) -> Option<ParsedLink> {
+        Some(ParsedLink::Wiki { target: t.into(), heading: h.map(Into::into) })
+    }
+
+    #[test]
+    fn reads_the_link_forms_excalidraw_stores() {
+        assert_eq!(parse_link("[[03 Notizen/Religion]]"), wiki("03 Notizen/Religion", None));
+        assert_eq!(parse_link("[[Note#Teil 2|Anzeige]]"), wiki("Note", Some("Teil 2")));
+        assert_eq!(parse_link("![[Bild.png]]"), wiki("Bild.png", None));
+        assert_eq!(parse_link("[[Doc.pdf#page=62|S. 62]]"), wiki("Doc.pdf", Some("page=62")));
+        assert_eq!(parse_link("Plain Note"), wiki("Plain Note", None));
+        assert_eq!(
+            parse_link("obsidian://open?vault=My%20Vault&file=03%20Notizen%2FReligion"),
+            wiki("03 Notizen/Religion", None)
+        );
+        assert_eq!(parse_link("https://example.org/a?b"), Some(ParsedLink::External("https://example.org/a?b".into())));
+        assert_eq!(parse_link("[[#Nur Überschrift]]"), None);
+        assert_eq!(parse_link("javascript:alert(1)"), None);
+        assert_eq!(parse_link("file:///etc/passwd"), None);
+        assert_eq!(parse_link("  "), None);
+    }
+}
+
 /// With the cache on, a missing translation is not awaited here: the page shows
 /// the original and asks `/api/translate` for it, then reloads. With the cache
 /// off there is nothing to reload from, so the page waits for LibreTranslate.
