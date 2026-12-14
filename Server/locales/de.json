@@ -143,10 +143,12 @@
     "view": "Ansicht",
     "zoom_in": "Vergrößern",
     "zoom_out": "Verkleinern",
-    "fit": "Alles anzeigen"
+    "fit": "Alles anzeigen",
+    "fullscreen": "Vollbild"
   },
   "excalidraw": {
-    "loading": "Zeichnung wird geladen…"
+    "loading": "Zeichnung wird geladen…",
+    "viewport": "Zeichnung. Ziehen oder Mausrad verschiebt, Strg + Mausrad zoomt, Plus/Minus/0 per Tastatur."
   },
   "propose": {
     "page_title": "Änderungsantrag: {title}",

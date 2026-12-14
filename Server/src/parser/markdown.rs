@@ -196,6 +196,44 @@ fn note_href(slug: &str) -> String {
     format!("/note/{}", path.join("/"))
 }
 
+/// Where a wikilink points: a note (with its URL, heading included) or a vault file.
+pub enum LinkTarget<'a> {
+    Note(&'a crate::vault::NoteEntry, String),
+    Asset(String),
+}
+
+fn is_asset_link(target: &str) -> bool {
+    let ext = std::path::Path::new(target)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    matches!(
+        ext.to_lowercase().as_str(),
+        "pdf" | "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "avif"
+        | "mp4" | "webm" | "mp3" | "ogg" | "wav"
+        | "zip" | "docx" | "xlsx" | "pptx"
+    )
+}
+
+/// Resolves `[[target#heading]]` as links in notes are resolved; `None` if nothing
+/// matches. Visibility is the caller's business: notes link to whatever exists.
+pub fn resolve_wikilink<'a>(
+    target: &str,
+    heading: Option<&str>,
+    vault: &'a Vault,
+    source_slug: &str,
+) -> Option<LinkTarget<'a>> {
+    if is_asset_link(target) {
+        // `[[file.pdf#page=3]]` opens the PDF on that page.
+        let page = heading.filter(|h| h.starts_with("page=")).map(|h| format!("#{h}")).unwrap_or_default();
+        return vault.resolve_asset(target).map(|url| LinkTarget::Asset(url + &page));
+    }
+    let anchor = heading.map(|h| format!("#{}", slugify(h))).unwrap_or_default();
+    vault
+        .resolve_note(target, Some(source_slug))
+        .map(|note| LinkTarget::Note(note, format!("{}{}", note_href(&note.slug), anchor)))
+}
+
 /// One wikilink as `<a>`. `display` must already be safe for its HTML context.
 fn wikilink_anchor(
     target: &str,
@@ -204,33 +242,16 @@ fn wikilink_anchor(
     vault: &Vault,
     source_slug: &str,
 ) -> String {
-    let anchor = heading.map(|h| format!("#{}", slugify(h))).unwrap_or_default();
-    let ext = std::path::Path::new(target)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("");
-    let is_asset = matches!(
-        ext.to_lowercase().as_str(),
-        "pdf" | "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" | "avif"
-        | "mp4" | "webm" | "mp3" | "ogg" | "wav"
-        | "zip" | "docx" | "xlsx" | "pptx"
-    );
-
+    let is_asset = is_asset_link(target);
     // The href and the "broken" flag come from the same lookup, and /note/
     // routing uses that lookup too, so grey links never open a note.
-    let (href, broken) = if is_asset {
-        match vault.resolve_asset(target) {
-            Some(url) => (url, ""),
-            None => (format!("/vault-assets/{}", urlencoding::encode(target)), " broken"),
-        }
-    } else {
-        match vault.resolve_note(target, Some(source_slug)) {
-            Some(note) => (format!("{}{}", note_href(&note.slug), anchor), ""),
-            None => (
-                format!("/note/{}", urlencoding::encode(target.trim_end_matches('\\'))),
-                " broken",
-            ),
-        }
+    let (href, broken) = match resolve_wikilink(target, heading, vault, source_slug) {
+        Some(LinkTarget::Asset(url)) | Some(LinkTarget::Note(_, url)) => (url, ""),
+        None if is_asset => (format!("/vault-assets/{}", urlencoding::encode(target)), " broken"),
+        None => (
+            format!("/note/{}", urlencoding::encode(target.trim_end_matches('\\'))),
+            " broken",
+        ),
     };
     let extra = if is_asset { r#" target="_blank" rel="noopener""# } else { "" };
     format!(r#"<a href="{href}" class="internal{broken}"{extra} >{display}</a>"#)
@@ -411,9 +432,10 @@ fn preprocess_embeds(
                                 );
                                 if let Ok(json) = serde_json::to_string(&data) {
                                     return slots.hold(format!(
-                                        "<div class=\"excalidraw-embed\" data-excalidraw='{}' title=\"{}\">\
+                                        "<div class=\"excalidraw-embed\" data-excalidraw='{}' data-source=\"{}\" title=\"{}\">\
                                          <span class=\"excalidraw-loading\">Loading diagram…</span></div>",
                                         json.replace('\'', "&#39;"),
+                                        html_escape(&entry.slug),
                                         html_escape(target)
                                     ));
                                 }

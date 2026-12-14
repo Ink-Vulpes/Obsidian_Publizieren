@@ -1,5 +1,9 @@
 {% extends "base.html" %}
 
+{% block early_scripts %}
+<script src="/static/js/panzoom.js" defer></script>
+{% endblock %}
+
 {% block extra_scripts %}
 <script>
   window.__EXCALIDRAW_RAW__ = {{ excalidraw_json | safe }};
@@ -12,8 +16,12 @@
     <span class="badge badge-excalidraw">Excalidraw</span>
     <h1 class="note-title">{{ page_title }}</h1>
   </header>
-  <div id="excalidraw-container" class="excalidraw-container" style="min-height:200px;display:flex;align-items:center;justify-content:center">
-    <span style="color:var(--gray);font-size:0.9rem">{{ tr.excalidraw.loading }}</span>
+  <div class="canvas-app excalidraw-app">
+    <div id="excalidraw-container" class="canvas-viewport excalidraw-viewport" data-source="{{ slug }}" tabindex="0" role="application"
+         aria-label="{{ tr.excalidraw.viewport }}">
+      <p class="canvas-empty">{{ tr.excalidraw.loading }}</p>
+    </div>
+    {% include "viewer_controls.html" %}
   </div>
 </article>
 {% endblock %}

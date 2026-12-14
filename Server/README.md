@@ -16,8 +16,8 @@ A Rust web server that renders an Obsidian vault in the browser. Notes are read 
 - **Mermaid** — ` ```mermaid ` blocks are drawn in the browser (Mermaid 11, follows the light/dark theme), also when a DataviewJS block builds them from vault data (`dv.paragraph("```mermaid …")`); a faulty diagram shows its error and source. Exports keep the source as a code block
 - **Link previews** — resting the pointer on a link to a note shows that note in a popover, as in Obsidian (links inside open further previews; not on touch screens). Same rights as the note page; translations are shown when already cached
 - **Embeds** — images, PDFs, Excalidraw drawings (inline as SVG), YouTube links as privacy-friendly iframes
-- **Canvas** (`.canvas`) — interactive viewer with pan and zoom
-- **Excalidraw** (`.excalidraw`) — rendered with the Excalifont
+- **Canvas** (`.canvas`) — interactive viewer with pan, zoom and full screen
+- **Excalidraw** (`.excalidraw`) — rendered with the Excalifont; the drawing page pans and zooms like the canvas viewer (drag or scroll, Ctrl + scroll or pinch to zoom, keyboard, full screen). Links in drawings (`[[Note#Heading]]`, `obsidian://open`, URLs) open like links in notes; links to notes the reader may not see are not clickable
 - **Bases** (`.base` files and embedded `base` blocks) — interactive tables with filters and sorting
 - **Dataview** — ` ```dataview ` query blocks are rendered as lists and tables; ` ```dataviewjs ` blocks run in the reader's browser with a Dataview-compatible `dv` API (`dv.pages`, `dv.table`, `dv.list`, `dv.taskList`, `dv.view`, …) over the notes that reader may see. Not available: most of Obsidian's `app` object (only `app.workspace.openLinkText`), `dv.io`, `dv.execute` and checking off tasks
 - **Metadata sidebar** — frontmatter values, with wikilinks and Markdown links resolved to clickable links

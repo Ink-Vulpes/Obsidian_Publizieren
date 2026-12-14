@@ -17,10 +17,11 @@
 
   /** The note path a link points to, or null if it is no note link worth a preview. */
   function notePath(a) {
-    if (!a || a.classList.contains('broken') || a.target === '_blank') return null;
+    // Attributes, not a.href / a.target: links in SVG drawings have no string properties.
+    if (!a || a.classList.contains('broken') || a.getAttribute('target') === '_blank') return null;
     if (a.closest('#left, .toc-nav, .hover-preview-title, .sidebar-fab')) return null;
     let url;
-    try { url = new URL(a.href, location.href); } catch (_) { return null; }
+    try { url = new URL(a.getAttribute('href'), location.href); } catch (_) { return null; }
     if (url.origin !== location.origin || !url.pathname.startsWith('/note/')) return null;
     // A link to the page itself would preview what is already on screen.
     if (url.pathname === location.pathname && !a.closest('.hover-preview')) return null;
@@ -173,6 +174,13 @@
     if (levelOf(e.target) < 0 || (e.target.closest && e.target.closest('a[href]'))) closeAll();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+  // Panning or zooming a canvas or drawing moves the link away from its preview.
+  document.addEventListener('wheel', function (e) {
+    if (stack.length && levelOf(e.target) < 0) closeAll();
+  }, { passive: true });
+  document.addEventListener('pointerdown', function (e) {
+    if (stack.length && levelOf(e.target) < 0) closeAll();
+  });
   // The previews are fixed to the screen; scrolling the page would leave them behind.
   document.addEventListener('scroll', function (e) {
     if (stack.length && !(e.target instanceof Node && e.target.closest && e.target.closest('.hover-preview'))) closeAll();

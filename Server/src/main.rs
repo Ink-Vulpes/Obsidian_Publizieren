@@ -171,6 +171,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/", get(routes::note::index))
         .route("/note/*path", get(routes::note::render_note))
         .route("/api/preview/*path", get(routes::note::preview_note))
+        .route("/api/resolve-links", post(routes::note::resolve_links))
         .route("/export/:format/*slug", get(routes::export::export_note))
         .route("/search", get(routes::note::search_page))
         .route("/api/graph", get(routes::api::graph_data))
@@ -232,6 +233,7 @@ fn build_templates() -> anyhow::Result<tera::Tera> {
         ("translation_banner.html", include_str!("../templates/translation_banner.html")),
         ("note.html",       include_str!("../templates/note.html")),
         ("canvas.html",     include_str!("../templates/canvas.html")),
+        ("viewer_controls.html", include_str!("../templates/viewer_controls.html")),
         ("excalidraw.html", include_str!("../templates/excalidraw.html")),
         ("index.html",      include_str!("../templates/index.html")),
         ("login.html",      include_str!("../templates/login.html")),
