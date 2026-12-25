@@ -28,6 +28,30 @@ fn get_upload_user(ctx: &Context<'_>) -> Result<CurrentUser> {
     Ok(user)
 }
 
+const SYNC_TRIGGERS: [&str; 5] = ["manual", "auto", "startup", "reset", "init"];
+const SYNC_ACTIONS: [&str; 4] = ["upload", "download", "delete_remote", "delete_local"];
+
+/// Cuts a client-supplied text to the width of its column.
+fn cut(s: String, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        Some((end, _)) => s[..end].to_string(),
+        None => s,
+    }
+}
+
+fn one_of(value: String, allowed: &[&str], what: &str) -> Result<String> {
+    if allowed.contains(&value.as_str()) {
+        Ok(value)
+    } else {
+        Err(async_graphql::Error::new(format!("{what} muss einer dieser Werte sein: {}", allowed.join(", "))))
+    }
+}
+
+fn from_millis(ms: i64) -> Result<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .ok_or_else(|| async_graphql::Error::new("Ungültiger Zeitstempel"))
+}
+
 #[Object(rename_fields = "snake_case", rename_args = "snake_case")]
 impl MutationRoot {
     async fn create_token(
@@ -139,6 +163,43 @@ impl MutationRoot {
         crate::db::upsert_sync_device(&state.db, &device_id, &device_name, user.id).await
             .map_err(|e| async_graphql::Error::new(e.to_string()))?;
         Ok(true)
+    }
+
+    /// Trägt eine abgeschlossene Synchronisation ins Sync-Protokoll ein; gibt die ID des Eintrags zurück.
+    async fn log_sync(&self, ctx: &Context<'_>, input: SyncRunInput) -> Result<u32> {
+        let user = get_upload_user(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        if input.run_id.is_empty() || input.run_id.len() > 64 {
+            return Err(async_graphql::Error::new("Ungültige run_id"));
+        }
+        let items = input.items.into_iter()
+            .map(|i| Ok(crate::db::SyncRunItem {
+                action: one_of(i.action, &SYNC_ACTIONS, "action")?,
+                path: cut(i.path, 1000),
+                size: i.size,
+                error: i.error.map(|e| cut(e, 1000)),
+            }))
+            .collect::<Result<Vec<_>>>()?;
+        let run = crate::db::NewSyncRun {
+            run_id: input.run_id,
+            device_id: cut(input.device_id, 128),
+            device_name: cut(input.device_name, 255),
+            trigger_kind: one_of(input.trigger, &SYNC_TRIGGERS, "trigger")?,
+            started_at: from_millis(input.started_at)?,
+            finished_at: from_millis(input.finished_at)?,
+            items,
+        };
+        crate::db::create_sync_run(&state.db, user.id, &user.username, &run).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))
+    }
+
+    /// Löscht das gesamte Sync-Protokoll (nur Admins); gibt die Anzahl der Einträge zurück.
+    async fn clear_sync_log(&self, ctx: &Context<'_>) -> Result<i32> {
+        get_admin(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let n = crate::db::clear_sync_runs(&state.db).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        Ok(n as i32)
     }
 
     async fn create_invite(&self, ctx: &Context<'_>) -> Result<InvitePayloadGql> {

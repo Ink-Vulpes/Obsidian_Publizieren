@@ -15,7 +15,7 @@ Obsidian_Publizieren/
 | Component | What it does |
 |-----------|--------------|
 | **Server** | Renders notes, canvases, Excalidraw drawings and Bases in the browser — with explorer, backlinks, graph, full-text and advanced search, note export (PDF, DOCX, ODT, HTML, Markdown, ZIP), edit proposals, an admin area, a GraphQL API and an MCP endpoint for AI assistants. The interface is available in German and English; notes can be machine-translated via LibreTranslate (marked as automatic, cached). |
-| **Plugin** | Two-way, checksum-based sync between your local vault and the server, a pending-changes panel with git-style conflict merge, auto-sync, publish toggle, admin panel and proposal review — directly inside Obsidian. |
+| **Plugin** | Two-way, checksum-based sync between your local vault and the server, auto-sync and a publish toggle. One window inside Obsidian holds pending changes with conflict merge, the sync log, administration and proposal review. |
 
 ---
 
@@ -52,7 +52,7 @@ Set `published: true` in the frontmatter of the notes you want to share (the fie
 ## Documentation
 
 - [**Server**](Server/README.md) — features, Docker setup, configuration, languages & translation, local test server, visibility rules, permissions, groups, export, MCP, GraphQL API
-- [**Plugin**](Client/obsidian-publisher/README.md) — installation, settings, sync behaviour, commands, admin panel
+- [**Plugin**](Client/obsidian-publisher/README.md) — installation, settings, sync behaviour, commands, administration
 
 ---
 

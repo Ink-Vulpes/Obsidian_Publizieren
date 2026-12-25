@@ -9,17 +9,18 @@ The plugin's interface is in German; the names below are shown as they appear in
 ## Features
 
 - **Two-way sync** — SHA-256 checksums plus the last sync state decide what to upload, download or delete
-- **Pending-changes panel** — review every change before it happens, file by file
+- **One window for everything** — a pop-out window (a tab on mobile) with changes, sync log, administration and settings
+- **Pending changes** — review every change before it happens, file by file with a diff
 - **Conflict handling** — keep local, keep server, skip, or merge both versions in a git-style editor
 - **Auto-sync** — on startup and/or at a fixed interval, without dialogs
 - **Settings sync** — optionally include `.obsidian/` (plugins, themes, snippets, hotkeys)
 - **Fill a vault from the server** — set up a new device in one step
 - **Publish toggle** — flip the publish field of the current note
 - **Open the website logged in** — in the system browser or in Obsidian via the Surfing plugin
-- **Admin panel** — users, invitations, groups and group queries, proposals, server settings
+- **Administration** — users, invitations, groups and group queries, proposals, server settings
 - **Edit proposals** — review proposals from the website with a diff and accept or reject them
 - **Server-side metadata** — assign groups to notes without changing the files
-- **Sync log** — history of all sync runs, as side panel or modal
+- **Sync log** — every sync run is stored in the server's database: device, user, time, files and errors
 
 ---
 
@@ -47,18 +48,19 @@ Copy `main.js`, `manifest.json` and `styles.css` into the plugin folder above.
 
 ## Setup
 
-Open **Settings → Publizieren**:
+Click the globe icon in the ribbon to open the plugin window, then go to **Einstellungen**:
 
 | Setting | Meaning |
 |---------|---------|
-| **Server-URL** | Address of the server, e.g. `https://notes.example.com` |
+| **Server-Adresse** | Address of the server, e.g. `https://notes.example.com` |
 | **Benutzername** / **Passwort** | Your server account. The account needs the **upload** permission to sync. |
-| **Gerätename** | Name of this device as shown on the server |
-| **Auto-Sync aktivieren** | Sync silently in the background |
-| **Auto-Sync-Intervall** | Minutes between auto-syncs (default 30) |
+| **Gerätename** | Name of this device in the sync log |
+| **Automatisch synchronisieren** | Sync silently in the background |
+| **Abstand** | Minutes between auto-syncs (default 30) |
 | **Beim Start synchronisieren** | Sync silently when Obsidian starts |
-| **Obsidian-Einstellungen synchronisieren** | Include `.obsidian/`. Excluded: `workspace.json`, `workspace-mobile.json`, `graph.json`, the cache and this plugin's own `data.json` (credentials and sync state). |
+| **Obsidian-Einstellungen einbeziehen** | Include `.obsidian/`. Excluded: `workspace.json`, `workspace-mobile.json`, `graph.json`, the cache and this plugin's own `data.json` (credentials and sync state). |
 | **Vault vom Server befüllen** | Download every file from the server into this vault, overwriting existing files — for setting up a new device |
+| **Server zurücksetzen** | Delete all files on the server and upload the whole local vault (admin) |
 | **Verbindung testen** | Check that the server is reachable and the credentials work |
 
 ---
@@ -77,15 +79,19 @@ The plugin compares the server's file list (path + SHA-256) with the local vault
 
 ### Pending changes
 
-The changes panel (ribbon: *git-compare*) lists all of the above. Click ↻ to recompute; for each file you can open a diff and pick the action. For conflicts choose **Lokal**, **Server**, **Skip** or **✎ Merge** — the merge editor shows both versions side by side and an editable result with conflict markers. Then start the sync.
+**Änderungen** lists all of the above. Select the files to sync, click a file to see what changes, and pick the action where there is a choice. For conflicts choose the local or the server version, or **Zusammenführen** to combine both. Deselected files are left alone.
 
-### Silent sync and auto-sync
+Notes are previewed as Obsidian shows them, with removed parts in red and added parts in green. The button above the preview switches to a line-by-line comparison of the source. Scripts (such as DataviewJS) that come from the server or from a proposal are shown as code and only run once the note is in your vault.
 
-*Stille Synchronisierung* and auto-sync run without asking and use these defaults: conflicts → **local version wins**, server-only files → **download**, files deleted on the server → **delete locally**. To delete a file on the server, use the changes panel. The status bar shows progress; click it to open the log.
+**Zusammenführen** goes through the differing passages one by one. For each, keep the version of this device, the one of the server or both, or write your own text. A map of the whole file shows every passage, which ones are decided and where you are; click a passage to jump to it. At the end you see the finished file and save it with **Übernehmen**; the next sync uploads it.
 
-### Reset
+### Sync without questions
 
-*Server zurücksetzen und Vault hochladen* deletes all files on the server and uploads the whole local vault. It asks for confirmation first.
+**Sofort synchronisieren** and auto-sync use these defaults: conflicts → **local version wins**, server-only files → **download**, files deleted on the server → **delete locally**. To delete a file on the server, use **Änderungen**. The status bar shows the progress, and while uploading the remaining data and the estimated time; click it to open the window.
+
+### Sync log
+
+After every sync the plugin reports the run to the server, which stores it in its database. **Sync-Protokoll** shows the runs of all your devices; admins see those of every user and can clear the log. If the server cannot be reached, the entry is kept and sent later. Runs without changes are not recorded. The log can also be read through the [GraphQL API](../../Server/README.md#graphql--post-graphql) (`sync_log`, `sync_log_entry`).
 
 ---
 
@@ -95,25 +101,11 @@ All commands are in the command palette (`Ctrl/Cmd + P`):
 
 | Command | What it does |
 |---------|--------------|
-| **Ausstehende Änderungen anzeigen** | Open the pending-changes panel |
-| **Stille Synchronisierung (ohne Modal)** | Sync now with the defaults above |
+| **Fenster öffnen** | Open the plugin window (also: globe icon in the ribbon and at the top of every tab, status bar) |
+| **Ausstehende Änderungen anzeigen** | Open the window at the pending changes |
+| **Jetzt synchronisieren** | Sync now with the defaults above |
 | **Veröffentlichung umschalten** | Toggle the publish field of the current note |
 | **Webseite öffnen (eingeloggt)** | Open the site, already logged in |
-| **Admin-Panel öffnen** | Open the admin panel |
-| **Änderungsanträge anzeigen** | Review edit proposals |
-| **Externe Notiz-Metadaten bearbeiten** | Assign groups to notes on the server |
-| **Protokoll-Panel öffnen** / **Protokoll-Modal öffnen** | Show the sync log |
-| **Server zurücksetzen und Vault hochladen** | Wipe the server and upload the vault |
-
-### Ribbon icons
-
-| Icon | Action |
-|------|--------|
-| globe | Open the website |
-| git-compare | Pending changes |
-| history | Sync log |
-| settings | Admin panel |
-| file-diff | Edit proposals |
 
 ---
 
@@ -127,21 +119,21 @@ Reads the publish field name from the server (default `published`) and flips it 
 
 The plugin logs in with your credentials and opens `/auto-login?token=…`, which turns the token into a browser session. If the [Surfing](https://github.com/PKM-er/Obsidian-Surfing) plugin is enabled, the site opens in an Obsidian tab; otherwise in the system browser.
 
-### Admin panel
+### Administration
 
-What you can do depends on your permissions on the server.
+The **Server** part of the window shows only what your account may use.
 
-| Tab | Content |
-|-----|---------|
-| **Benutzer** | Users and their permissions (upload, user management, proposals, MCP, download, sees published, sees all) and group memberships |
-| **Einladung** | Create a one-time invitation link (valid 48 h) |
-| **Anträge** | Pending edit proposals |
+| Section | Content |
+|---------|---------|
+| **Änderungsanträge** | Review edit proposals |
+| **Notiz-Zugriff** | Assign groups to notes on the server |
+| **Benutzer** | Permissions, allowed folders and groups of each user, one-time invitation links (valid 48 h) |
 | **Gruppen** | Create and delete groups, manage members, edit the group query |
-| **Einstellungen** | Publish field and group field |
+| **Server-Einstellungen** | Publish field and group field |
 
 ### Edit proposals
 
-Lists proposals submitted on the website with author, message and a diff against the current note. **Annehmen** writes the proposal to the server; your local copy is updated with the next sync. **Ablehnen** discards it.
+Lists proposals submitted on the website with author, message and a diff against the note on the server. **Annehmen** writes the proposal to the server; your local copy is updated with the next sync. **Ablehnen** discards it.
 
 ### Server-side metadata
 

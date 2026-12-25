@@ -32,9 +32,63 @@ export interface UserWithPermissions {
 		sees_published: boolean;
 		sees_all: boolean;
 		can_propose: boolean;
+		can_use_mcp: boolean;
+		can_download: boolean;
 	};
 	allowed_folders: string[];
+	groups: string[];
 }
+
+export type Permissions = UserWithPermissions['permissions'];
+
+export interface Proposal {
+	id: number;
+	note_slug: string;
+	proposed_by: number;
+	proposer_username: string;
+	proposed_content: string;
+	message: string | null;
+	created_at: string;
+}
+
+export type SyncTrigger = 'manual' | 'auto' | 'startup' | 'reset' | 'init';
+
+/** One file of a sync run, as stored in the server's sync log. */
+export interface SyncLogItem {
+	action: 'upload' | 'download' | 'delete_remote' | 'delete_local';
+	path: string;
+	size?: number | null;
+	error?: string | null;
+}
+
+/** A finished sync run that is reported to the server. */
+export interface SyncRunReport {
+	run_id: string;
+	device_id: string;
+	device_name: string;
+	trigger: SyncTrigger;
+	started_at: number; // unix ms
+	finished_at: number;
+	items: SyncLogItem[];
+}
+
+export interface SyncRun {
+	id: number;
+	username: string;
+	device_name: string;
+	trigger: SyncTrigger;
+	started_at: string;
+	finished_at: string;
+	uploaded: number;
+	downloaded: number;
+	deleted_remote: number;
+	deleted_local: number;
+	errors: number;
+}
+
+const USER_FIELDS = `id,username,is_admin,created_at,allowed_folders,groups,
+	permissions{can_upload,can_manage_users,can_manage_lists,folder_restriction,
+	            sees_published,sees_all,can_propose,can_use_mcp,can_download}`;
 
 export class ApiClient {
 	private settings: PublisherSettings;
@@ -116,7 +170,7 @@ export class ApiClient {
 	}
 
 	/** `mtime` (ms since epoch) is kept on the server so "last edited" survives the sync. */
-	async uploadFile(relPath: string, data: ArrayBuffer, mtime?: number): Promise<boolean> {
+	async uploadFile(relPath: string, data: ArrayBuffer, mtime?: number, onSent?: (bytes: number) => void): Promise<void> {
 		const token = await this.ensureToken();
 		const boundary = '----ObsidianPluginUpload';
 		const headerStr = [
@@ -137,17 +191,31 @@ export class ApiClient {
 		body.set(new Uint8Array(data), headerBytes.length);
 		body.set(footerBytes, headerBytes.length + data.byteLength);
 
-		const resp = await fetch(this.url('/api/upload'), {
-			method: 'POST',
-			headers: {
-				'Authorization': `Bearer ${token}`,
-				'Content-Type': `multipart/form-data; boundary=${boundary}`,
-			},
-			body: body.buffer as ArrayBuffer,
+		// Unlike fetch, XMLHttpRequest tells how much has been sent.
+		const result = await new Promise<{ uploaded?: number; errors?: string[] }>((resolve, reject) => {
+			const request = new XMLHttpRequest();
+			request.open('POST', this.url('/api/upload'));
+			request.setRequestHeader('Authorization', `Bearer ${token}`);
+			request.setRequestHeader('Content-Type', `multipart/form-data; boundary=${boundary}`);
+			if (onSent) request.upload.onprogress = e => onSent(e.loaded);
+			request.onload = () => {
+				if (request.status < 200 || request.status >= 300) {
+					reject(new Error(`Upload fehlgeschlagen (HTTP ${request.status})`));
+					return;
+				}
+				try {
+					resolve(JSON.parse(request.responseText));
+				} catch {
+					reject(new Error('Upload fehlgeschlagen: unerwartete Antwort des Servers'));
+				}
+			};
+			request.onerror = () => reject(new Error('Upload fehlgeschlagen: keine Verbindung zum Server'));
+			request.onabort = () => reject(new Error('Upload abgebrochen'));
+			request.send(body);
 		});
-		if (!resp.ok) return false;
-		const result = await resp.json();
-		return (result.uploaded ?? 0) > 0;
+		if (!((result.uploaded ?? 0) > 0)) {
+			throw new Error(result.errors?.[0] ?? 'Upload fehlgeschlagen');
+		}
 	}
 
 	async downloadFile(relPath: string): Promise<ArrayBuffer> {
@@ -186,13 +254,47 @@ export class ApiClient {
 		);
 	}
 
+	// ── Sync log ──────────────────────────────────────────────────────────────
+
+	async logSync(run: SyncRunReport): Promise<void> {
+		await this.graphql<unknown>('mutation($i:SyncRunInput!){log_sync(input:$i)}', { i: run });
+	}
+
+	async getSyncLog(limit: number, offset = 0): Promise<{ total: number; runs: SyncRun[] }> {
+		const d = await this.graphql<{ sync_log: { total: number; runs: SyncRun[] } }>(
+			`query($l:Int!,$o:Int!){sync_log(limit:$l,offset:$o){total,runs{
+			   id,username,device_name,trigger,started_at,finished_at,
+			   uploaded,downloaded,deleted_remote,deleted_local,errors}}}`,
+			{ l: limit, o: offset },
+		);
+		return d.sync_log;
+	}
+
+	async getSyncLogItems(id: number): Promise<SyncLogItem[]> {
+		const d = await this.graphql<{ sync_log_entry: { items: SyncLogItem[] } | null }>(
+			'query($id:Int!){sync_log_entry(id:$id){items{action,path,size,error}}}',
+			{ id },
+		);
+		return d.sync_log_entry?.items ?? [];
+	}
+
+	async clearSyncLog(): Promise<void> {
+		await this.graphql<unknown>('mutation{clear_sync_log}');
+	}
+
+	// ── Account ───────────────────────────────────────────────────────────────
+
+	async me(): Promise<UserWithPermissions> {
+		const d = await this.graphql<{ me: UserWithPermissions | null }>(`{me{${USER_FIELDS}}}`);
+		if (!d.me) throw new Error('Nicht angemeldet');
+		return d.me;
+	}
+
 	// ── Admin API ──────────────────────────────────────────────────────────────
 
 	async adminListUsers(): Promise<UserWithPermissions[]> {
 		const d = await this.graphql<{ users: UserWithPermissions[] }>(
-			`{users{id,username,is_admin,created_at,allowed_folders,groups,
-			  permissions{can_upload,can_manage_users,can_manage_lists,
-			              folder_restriction,sees_published,sees_all,can_propose}}}`
+			`{users{${USER_FIELDS}}}`
 		);
 		return d.users;
 	}
@@ -206,16 +308,8 @@ export class ApiClient {
 
 	async adminUpdatePermissions(
 		userId: number,
-		perms: {
-			can_upload: boolean;
-			can_manage_users: boolean;
-			can_manage_lists: boolean;
-			folder_restriction: boolean;
-			sees_published: boolean;
-			sees_all: boolean;
-			can_propose: boolean;
-			folders?: string[];
-		},
+		perms: Permissions,
+		folders: string[],
 	): Promise<void> {
 		await this.graphql<unknown>(
 			`mutation($uid:Int!,$i:UpdatePermissionsInput!){update_permissions(user_id:$uid,input:$i)}`,
@@ -229,7 +323,9 @@ export class ApiClient {
 					sees_published: perms.sees_published,
 					sees_all: perms.sees_all,
 					can_propose: perms.can_propose,
-					folders: perms.folders ?? [],
+					can_use_mcp: perms.can_use_mcp,
+					can_download: perms.can_download,
+					folders,
 				},
 			},
 		);
@@ -323,19 +419,20 @@ export class ApiClient {
 
 	// ── Proposals API ─────────────────────────────────────────────────────────
 
-	async adminListProposals(): Promise<{
-		id: number;
-		note_slug: string;
-		proposed_by: number;
-		proposer_username: string;
-		proposed_content: string;
-		message: string | null;
-		created_at: string;
-	}[]> {
-		const d = await this.graphql<{ proposals: unknown[] }>(
+	async adminListProposals(): Promise<Proposal[]> {
+		const d = await this.graphql<{ proposals: Proposal[] }>(
 			'{proposals{id,note_slug,proposed_by,proposer_username,proposed_content,message,created_at}}'
 		);
-		return d.proposals as never;
+		return d.proposals;
+	}
+
+	/** Current source of a note on the server; `null` if the note does not exist. */
+	async getNoteSource(slug: string): Promise<string | null> {
+		const d = await this.graphql<{ note: { content: string | null } | null }>(
+			'query($s:String!){note(slug:$s){content}}',
+			{ s: slug },
+		);
+		return d.note?.content ?? null;
 	}
 
 	async adminApproveProposal(id: number): Promise<void> {

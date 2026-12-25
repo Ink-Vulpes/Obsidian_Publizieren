@@ -214,6 +214,33 @@ impl QueryRoot {
         Ok(entries)
     }
 
+    /// Sync-Protokoll, neueste Einträge zuerst (Upload-Recht). Admins sehen alle Einträge,
+    /// andere Nutzer nur ihre eigenen.
+    async fn sync_log(
+        &self,
+        ctx: &Context<'_>,
+        #[graphql(default = 50)] limit: i32,
+        #[graphql(default = 0)] offset: i32,
+    ) -> Result<SyncLogPageGql> {
+        let user = get_upload_user(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let owner = (!user.is_admin).then_some(user.id);
+        let (total, runs) = crate::db::list_sync_runs(
+            &state.db, owner, limit.clamp(1, 200) as u32, offset.max(0) as u32,
+        ).await.map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        Ok(SyncLogPageGql { total, runs: runs.into_iter().map(SyncRunGql::from).collect() })
+    }
+
+    /// Ein Eintrag des Sync-Protokolls; `null`, wenn er fehlt oder einem anderen Nutzer gehört.
+    async fn sync_log_entry(&self, ctx: &Context<'_>, id: u32) -> Result<Option<SyncRunGql>> {
+        let user = get_upload_user(ctx)?;
+        let state = ctx.data::<AppState>()?;
+        let owner = (!user.is_admin).then_some(user.id);
+        let run = crate::db::get_sync_run(&state.db, owner, id).await
+            .map_err(|e| async_graphql::Error::new(e.to_string()))?;
+        Ok(run.map(SyncRunGql::from))
+    }
+
     /// Alle Notizen, die der Nutzer sehen darf.
     async fn note_list(&self, ctx: &Context<'_>) -> Result<Vec<NoteEntryGql>> {
         let user = get_user(ctx)?;

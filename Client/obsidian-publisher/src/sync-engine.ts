@@ -1,5 +1,7 @@
 import type { App, TFile } from 'obsidian';
-import type { ApiClient, ManifestEntry } from './api';
+import type { ApiClient, ManifestEntry, SyncLogItem } from './api';
+import { UploadMeter } from './utils/upload-meter';
+import type { UploadProgress } from './utils/upload-meter';
 
 export interface SyncState {
 	[path: string]: { checksum: string; size: number; mtime?: number };
@@ -14,12 +16,36 @@ export interface SyncDiff {
 	conflicts: string[];   // both local and server changed since last sync
 }
 
-export type ConflictResolution = 'push' | 'pull' | 'skip';
+export type ActionType = 'push' | 'pull' | 'deleteRemote' | 'deleteLocal';
 
-export interface SyncAction {
-	type: 'push' | 'pull' | 'deleteRemote' | 'deleteLocal';
-	path: string;
+export type SyncAction = { [T in ActionType]: { type: T; path: string } }[ActionType];
+
+/** `done` includes the sent part of the current file; `upload` is set while files are left to upload. */
+export type ProgressFn = (msg: string, done: number, total: number, upload?: UploadProgress) => void;
+
+/** Shortest time between two progress reports within a file (ms) */
+const PROGRESS_INTERVAL = 250;
+
+const LOG_ACTION: Record<ActionType, SyncLogItem['action']> = {
+	push: 'upload',
+	pull: 'download',
+	deleteRemote: 'delete_remote',
+	deleteLocal: 'delete_local',
+};
+
+/** Actions of a sync without questions: local wins conflicts, server-only files are downloaded. */
+export function defaultActions(diff: SyncDiff): SyncAction[] {
+	const of = (type: ActionType, paths: string[]) => paths.map(path => ({ type, path }));
+	return [
+		...of('push', [...diff.push, ...diff.conflicts]),
+		...of('pull', [...diff.pull, ...diff.serverOnly]),
+		...of('deleteRemote', diff.deleteRemote),
+		...of('deleteLocal', diff.deleteLocal),
+	];
 }
+
+/** Written and managed by the server, never part of a sync. */
+const SERVER_METADATA = '_server_metadata.json';
 
 // These .obsidian/ files are device-specific or ephemeral and excluded from sync.
 const SETTINGS_EXCLUDE_LIST = new Set([
@@ -61,10 +87,6 @@ export class SyncEngine {
 
 	getSyncState(): SyncState {
 		return { ...this.lastSyncState };
-	}
-
-	clearSyncState() {
-		this.lastSyncState = {};
 	}
 
 	// ── Local file helpers ────────────────────────────────────────────────────
@@ -122,6 +144,13 @@ export class SyncEngine {
 		return this.app.vault.getFileByPath(path)?.stat.mtime;
 	}
 
+	private async getFileSize(path: string): Promise<number> {
+		if (!path.startsWith('.obsidian/')) return this.app.vault.getFileByPath(path)?.stat.size ?? 0;
+		try {
+			return (await this.app.vault.adapter.stat(path))?.size ?? 0;
+		} catch { return 0; }
+	}
+
 	private async ensureAdapterDir(dir: string): Promise<void> {
 		if (!dir || dir === '.') return;
 		if (await this.app.vault.adapter.exists(dir)) return;
@@ -133,7 +162,7 @@ export class SyncEngine {
 	// ── File discovery ────────────────────────────────────────────────────────
 
 	private getVaultFiles(): TFile[] {
-		return this.app.vault.getFiles();
+		return this.app.vault.getFiles().filter(f => f.path !== SERVER_METADATA);
 	}
 
 	private async listSettingsFiles(): Promise<{ path: string; mtime: number }[]> {
@@ -240,123 +269,123 @@ export class SyncEngine {
 
 	// ── Execute ───────────────────────────────────────────────────────────────
 
-	async executeActions(
-		diff: SyncDiff,
-		conflictResolutions: Map<string, ConflictResolution>,
-		onProgress: (msg: string, done: number, total: number) => void,
-		serverOnlyActions: Map<string, 'pull' | 'deleteRemote'> = new Map(),
-		deleteLocalActions: Map<string, 'deleteLocal' | 'push'> = new Map(),
-	): Promise<{ errors: string[] }> {
-		const actions: SyncAction[] = [
-			...diff.push.map(p => ({ type: 'push' as const, path: p })),
-			...diff.pull.map(p => ({ type: 'pull' as const, path: p })),
-			...(diff.serverOnly ?? []).map(p => ({
-				type: (serverOnlyActions.get(p) ?? 'pull') as 'pull' | 'deleteRemote',
-				path: p,
-			})),
-			...diff.deleteRemote.map(p => ({ type: 'deleteRemote' as const, path: p })),
-			...diff.deleteLocal.map(p => ({
-				type: (deleteLocalActions.get(p) ?? 'deleteLocal') as 'deleteLocal' | 'push',
-				path: p,
-			})),
-			// resolve conflicts
-			...diff.conflicts.flatMap(p => {
-				const res = conflictResolutions.get(p) ?? 'push';
-				if (res === 'skip') return [];
-				return [{ type: res as 'push' | 'pull', path: p }];
-			}),
-		];
-
-		const errors: string[] = [];
-		let done = 0;
-
+	/** Runs the actions one by one; a failed file is recorded and does not stop the rest. */
+	async executeActions(actions: SyncAction[], onProgress: ProgressFn): Promise<SyncLogItem[]> {
+		const items: SyncLogItem[] = [];
+		const uploads = actions.filter(a => a.type === 'push');
+		const sizes = new Map(await Promise.all(
+			uploads.map(async a => [a.path, await this.getFileSize(a.path)] as const),
+		));
+		const meter = new UploadMeter([...sizes.values()]);
+		let uploadsLeft = uploads.length;
 		for (const action of actions) {
-			onProgress(`${action.type}: ${action.path}`, done, actions.length);
+			const report = (part = 0) => onProgress(
+				action.path, items.length + part, actions.length, uploadsLeft > 0 ? meter.progress : undefined,
+			);
+			report();
+			const item: SyncLogItem = { action: LOG_ACTION[action.type], path: action.path };
 			try {
-				await this.executeOne(action);
+				item.size = action.type === 'push'
+					? await this.upload(action.path, sizes.get(action.path) ?? 0, meter, report)
+					: await this.executeOne(action);
 			} catch (e) {
-				errors.push(`${action.path}: ${(e as Error).message}`);
+				item.error = (e as Error).message;
 			}
-			done++;
+			items.push(item);
+			if (action.type === 'push') uploadsLeft--;
 		}
-
-		onProgress('Fertig', done, actions.length);
-		return { errors };
+		onProgress('Fertig', actions.length, actions.length);
+		return items;
 	}
 
-	private async executeOne(action: SyncAction): Promise<void> {
+	/** Uploads a file and returns its size. `report` gets the sent part (0 to 1) of the file. */
+	private async upload(path: string, planned: number, meter: UploadMeter, report: (part: number) => void): Promise<number> {
+		let data: ArrayBuffer;
+		try {
+			data = await this.readLocalFile(path);
+		} catch (e) {
+			meter.skip(planned);
+			throw e;
+		}
+		const size = data.byteLength;
+		const mtime = await this.getFileMtime(path);
+		let reported = Date.now();
+		meter.begin(planned, size);
+		try {
+			await this.api.uploadFile(path, data, mtime, bytes => {
+				meter.sent(bytes);
+				if (Date.now() - reported < PROGRESS_INTERVAL) return;
+				reported = Date.now();
+				report(size > 0 ? Math.min(1, bytes / size) : 0);
+			});
+		} finally {
+			meter.end();
+		}
+		this.lastSyncState[path] = { checksum: await sha256(data), size, mtime };
+		return size;
+	}
+
+	/** Returns the number of bytes transferred, if any. */
+	private async executeOne(action: Exclude<SyncAction, { type: 'push' }>): Promise<number | undefined> {
 		switch (action.type) {
-			case 'push': {
-				const data = await this.readLocalFile(action.path);
-				const mtime = await this.getFileMtime(action.path);
-				const ok = await this.api.uploadFile(action.path, data, mtime);
-				if (!ok) throw new Error('Upload fehlgeschlagen');
-				const checksum = await sha256(data);
-				this.lastSyncState[action.path] = { checksum, size: data.byteLength, mtime };
-				break;
-			}
 			case 'pull': {
 				const data = await this.api.downloadFile(action.path);
 				await this.writeLocalFile(action.path, data);
 				const checksum = await sha256(data);
 				const mtime = await this.getFileMtime(action.path);
 				this.lastSyncState[action.path] = { checksum, size: data.byteLength, mtime };
-				break;
+				return data.byteLength;
 			}
 			case 'deleteRemote': {
 				await this.api.deleteFile(action.path);
 				delete this.lastSyncState[action.path];
-				break;
+				return undefined;
 			}
 			case 'deleteLocal': {
 				await this.deleteLocalFile(action.path);
 				delete this.lastSyncState[action.path];
-				break;
+				return undefined;
 			}
 		}
 	}
 
-	async syncAll(
-		conflictResolutions: Map<string, ConflictResolution>,
-		onProgress: (msg: string, done: number, total: number) => void,
-		syncSettings = false,
-	): Promise<{ errors: string[]; diff: SyncDiff }> {
+	async syncAll(onProgress: ProgressFn, syncSettings = false): Promise<SyncLogItem[]> {
 		const diff = await this.computeDiff(syncSettings);
-		const { errors } = await this.executeActions(diff, conflictResolutions, onProgress);
-		return { errors, diff };
+		return this.executeActions(defaultActions(diff), onProgress);
 	}
 
-	// ── Vault-Initialisierung vom Server ──────────────────────────────────────
-
-	async pullAllFromServer(
-		onProgress: (msg: string, done: number, total: number) => void,
-		includeSettings = false,
-	): Promise<{ downloaded: number; errors: string[] }> {
+	/** Downloads every file of the server into this vault, overwriting local files. */
+	async pullAllFromServer(onProgress: ProgressFn, includeSettings = false): Promise<SyncLogItem[]> {
 		const manifest = await this.api.getManifest();
+		const actions = manifest
+			.filter(e => includeSettings || !e.path.startsWith('.obsidian/'))
+			.map(e => ({ type: 'pull' as const, path: e.path }));
+		return this.executeActions(actions, onProgress);
+	}
 
-		const toDownload = includeSettings
-			? manifest
-			: manifest.filter(e => !e.path.startsWith('.obsidian/'));
+	/** Deletes every file on the server and uploads the local vault. */
+	async resetServer(onProgress: ProgressFn, syncSettings = false): Promise<SyncLogItem[]> {
+		const before = await this.api.getManifest();
+		onProgress('Lösche Dateien auf dem Server …', 0, 0);
+		await this.api.deleteAllFiles();
+		this.lastSyncState = {};
 
-		const errors: string[] = [];
-		let downloaded = 0;
+		// The server only reports a count, so compare the file list instead.
+		let left = new Set<string>();
+		try {
+			left = new Set((await this.api.getManifest()).map(e => e.path));
+		} catch { /* the upload below reports connection problems per file */ }
+		const deleted = before.map((e): SyncLogItem => ({
+			action: 'delete_remote',
+			path: e.path,
+			error: left.has(e.path) ? 'Datei konnte nicht gelöscht werden' : undefined,
+		}));
 
-		for (let i = 0; i < toDownload.length; i++) {
-			const entry = toDownload[i];
-			onProgress(`Lade: ${entry.path}`, i, toDownload.length);
-			try {
-				const data = await this.api.downloadFile(entry.path);
-				await this.writeLocalFile(entry.path, data);
-				const checksum = await sha256(data);
-				const mtime = await this.getFileMtime(entry.path);
-				this.lastSyncState[entry.path] = { checksum, size: data.byteLength, mtime };
-				downloaded++;
-			} catch (e) {
-				errors.push(`${entry.path}: ${(e as Error).message}`);
-			}
-		}
-
-		onProgress('Fertig', toDownload.length, toDownload.length);
-		return { downloaded, errors };
+		const local = await this.getAllLocalEntries(syncSettings);
+		const uploaded = await this.executeActions(
+			local.map(e => ({ type: 'push' as const, path: e.path })),
+			onProgress,
+		);
+		return [...deleted, ...uploaded];
 	}
 }

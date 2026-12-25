@@ -109,8 +109,10 @@ pub async fn run_migrations(pool: &MySqlPool) -> anyhow::Result<()> {
         include_str!("../migrations/010_mcp_tokens.sql"),
         include_str!("../migrations/011_download_permission.sql"),
         include_str!("../migrations/012_translation_cache.sql"),
+        include_str!("../migrations/013_sync_log.sql"),
     ] {
-        for stmt in sql.split(";\n") {
+        // Windows checkouts have CRLF line endings.
+        for stmt in sql.replace("\r\n", "\n").split(";\n") {
             let s = stmt.trim();
             if s.is_empty() { continue; }
             match sqlx::query(s).execute(pool).await {
@@ -500,8 +502,6 @@ pub async fn delete_mcp_token(pool: &MySqlPool, id: u32, user_id: u32) -> anyhow
     Ok(res.rows_affected() > 0)
 }
 
-// ── Sync devices ─────────────────────────────────────────────────────────────
-
 // ── Groups ───────────────────────────────────────────────────────────────────
 
 pub async fn create_group(pool: &MySqlPool, name: &str, query: Option<&str>) -> anyhow::Result<u32> {
@@ -614,4 +614,149 @@ pub async fn upsert_sync_device(
     .execute(pool)
     .await?;
     Ok(())
+}
+
+// ── Sync log ─────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SyncRun {
+    pub id: u32,
+    pub username: String,
+    pub device_id: String,
+    pub device_name: String,
+    pub trigger_kind: String,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub uploaded: u32,
+    pub downloaded: u32,
+    pub deleted_remote: u32,
+    pub deleted_local: u32,
+    pub errors: u32,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SyncRunItem {
+    pub action: String,
+    pub path: String,
+    pub size: Option<i64>,
+    pub error: Option<String>,
+}
+
+pub struct NewSyncRun {
+    pub run_id: String,
+    pub device_id: String,
+    pub device_name: String,
+    pub trigger_kind: String,
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub items: Vec<SyncRunItem>,
+}
+
+const SYNC_RUN_COLUMNS: &str = "id, username, device_id, device_name, trigger_kind, started_at, finished_at,
+     uploaded, downloaded, deleted_remote, deleted_local, errors";
+
+/// Stores a sync run with its files. Reporting the same `run_id` again returns the existing row.
+pub async fn create_sync_run(
+    pool: &MySqlPool,
+    user_id: u32,
+    username: &str,
+    run: &NewSyncRun,
+) -> anyhow::Result<u32> {
+    let count = |action: &str| {
+        run.items.iter().filter(|i| i.error.is_none() && i.action == action).count() as u32
+    };
+    let mut tx = pool.begin().await?;
+    // LAST_INSERT_ID(id) makes last_insert_id() return the existing row on a duplicate.
+    let res = sqlx::query(
+        "INSERT INTO sync_runs
+           (run_id, user_id, username, device_id, device_name, trigger_kind, started_at, finished_at,
+            uploaded, downloaded, deleted_remote, deleted_local, errors)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+    )
+    .bind(&run.run_id)
+    .bind(user_id)
+    .bind(username)
+    .bind(&run.device_id)
+    .bind(&run.device_name)
+    .bind(&run.trigger_kind)
+    .bind(run.started_at)
+    .bind(run.finished_at)
+    .bind(count("upload"))
+    .bind(count("download"))
+    .bind(count("delete_remote"))
+    .bind(count("delete_local"))
+    .bind(run.items.iter().filter(|i| i.error.is_some()).count() as u32)
+    .execute(&mut *tx)
+    .await?;
+    let id = res.last_insert_id() as u32;
+
+    let existing: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sync_run_items WHERE sync_id = ?")
+        .bind(id)
+        .fetch_one(&mut *tx)
+        .await?;
+    if existing.0 == 0 {
+        for chunk in run.items.chunks(500) {
+            let mut insert =
+                sqlx::QueryBuilder::new("INSERT INTO sync_run_items (sync_id, action, path, size, error) ");
+            insert.push_values(chunk, |mut row, item| {
+                row.push_bind(id)
+                    .push_bind(&item.action)
+                    .push_bind(&item.path)
+                    .push_bind(item.size)
+                    .push_bind(&item.error);
+            });
+            insert.build().execute(&mut *tx).await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(id)
+}
+
+/// Newest runs first, with the total number of runs. `user_id` limits both to one user.
+pub async fn list_sync_runs(
+    pool: &MySqlPool,
+    user_id: Option<u32>,
+    limit: u32,
+    offset: u32,
+) -> anyhow::Result<(i64, Vec<SyncRun>)> {
+    let total: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM sync_runs WHERE ? IS NULL OR user_id = ?")
+        .bind(user_id)
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?;
+    let runs = sqlx::query_as(&format!(
+        "SELECT {SYNC_RUN_COLUMNS} FROM sync_runs WHERE ? IS NULL OR user_id = ?
+         ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?"
+    ))
+    .bind(user_id)
+    .bind(user_id)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(pool)
+    .await?;
+    Ok((total.0, runs))
+}
+
+pub async fn get_sync_run(pool: &MySqlPool, user_id: Option<u32>, id: u32) -> anyhow::Result<Option<SyncRun>> {
+    Ok(sqlx::query_as(&format!(
+        "SELECT {SYNC_RUN_COLUMNS} FROM sync_runs WHERE id = ? AND (? IS NULL OR user_id = ?)"
+    ))
+    .bind(id)
+    .bind(user_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+pub async fn list_sync_run_items(pool: &MySqlPool, sync_id: u32) -> anyhow::Result<Vec<SyncRunItem>> {
+    Ok(sqlx::query_as("SELECT action, path, size, error FROM sync_run_items WHERE sync_id = ? ORDER BY id")
+        .bind(sync_id)
+        .fetch_all(pool)
+        .await?)
+}
+
+/// Deletes the whole sync log; returns the number of runs.
+pub async fn clear_sync_runs(pool: &MySqlPool) -> anyhow::Result<u64> {
+    Ok(sqlx::query("DELETE FROM sync_runs").execute(pool).await?.rows_affected())
 }
