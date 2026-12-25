@@ -61,7 +61,7 @@ Set `published: true` in the frontmatter of the notes you want to share (the fie
 | What | Trigger | Result |
 |------|---------|--------|
 | Server image | push to `master` (or a `server-v*` tag) | `ghcr.io/ink-vulpes/obsidian-publisher:latest` and `:sha-…` |
-| Plugin | tag `plugin-v<version>` | GitHub release with `main.js`, `manifest.json`, `styles.css` |
+| Plugin | push to `master` with a new version in `manifest.json`, or tag `plugin-v<version>` | GitHub release with `main.js`, `manifest.json`, `styles.css` |
 
 ---
 

@@ -154,7 +154,7 @@ For a quick test, symlink or copy `main.js`, `manifest.json` and `styles.css` in
 
 ### Releasing
 
-Push a tag `plugin-v<version>` (e.g. `plugin-v1.0.19`). The workflow builds the plugin, writes the version into `manifest.json` and creates a GitHub release with the three files.
+Raise the version in `manifest.json` and merge into `master`. If there is no tag `plugin-v<version>` yet, the workflow builds the plugin and creates the tag and a GitHub release with the three files. Pushing such a tag yourself also works; its version is then written into the released `manifest.json`.
 
 ---
 
