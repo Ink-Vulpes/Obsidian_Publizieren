@@ -1,11 +1,18 @@
 name: Release Obsidian Plugin
 
+# A push to master (such as a merge) releases the version in manifest.json, unless that
+# version already has a tag. A pushed plugin-v* tag releases the version in the tag.
+
 on:
   push:
     branches:
       - master
     tags:
       - 'plugin-v*'
+
+# One at a time, so that two quick merges cannot release the same version twice
+concurrency:
+  group: release-plugin
 
 jobs:
   build:
@@ -36,6 +43,21 @@ jobs:
       - name: Build plugin
         run: npm run build
 
+      - name: Determine release
+        id: release
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/plugin-v* ]]; then
+            tag="${GITHUB_REF#refs/tags/}"
+            create=true
+          else
+            tag="plugin-v$(node -p "require('./manifest.json').version")"
+            found="$(git ls-remote --tags origin "refs/tags/$tag")"
+            [ -z "$found" ] && create=true || create=false
+          fi
+          echo "$tag: create=$create"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "create=$create" >> "$GITHUB_OUTPUT"
+
       - name: Bump manifest version to match tag
         if: startsWith(github.ref, 'refs/tags/plugin-v')
         run: |
@@ -48,13 +70,13 @@ jobs:
           "
 
       - name: Check for optional styles.css
-        if: startsWith(github.ref, 'refs/tags/plugin-v')
+        if: steps.release.outputs.create == 'true'
         id: styles
         run: |
           [ -f styles.css ] && echo "exists=true" >> "$GITHUB_OUTPUT" || echo "exists=false" >> "$GITHUB_OUTPUT"
 
       - name: Attest build provenance
-        if: startsWith(github.ref, 'refs/tags/plugin-v')
+        if: steps.release.outputs.create == 'true'
         continue-on-error: true
         uses: actions/attest-build-provenance@v1
         with:
@@ -63,14 +85,15 @@ jobs:
             ${{ steps.styles.outputs.exists == 'true' && 'Client/obsidian-publisher/styles.css' || '' }}
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/plugin-v')
+        if: steps.release.outputs.create == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ steps.release.outputs.tag }}
         run: |
-          tag="${GITHUB_REF#refs/tags/}"
           version="${tag#plugin-v}"
 
           gh release create "$tag" \
+            --target="$GITHUB_SHA" \
             --title="Plugin v${version}" \
             --notes="## Obsidian Publisher Plugin v${version}
 
