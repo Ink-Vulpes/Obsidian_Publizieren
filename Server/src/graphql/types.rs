@@ -301,6 +301,107 @@ pub struct FileTreeNodeGql {
     pub children: Vec<FileTreeNodeGql>,
 }
 
+/// Eine Synchronisation im Sync-Protokoll.
+#[derive(SimpleObject)]
+#[graphql(complex, rename_fields = "snake_case")]
+pub struct SyncRunGql {
+    pub id: u32,
+    pub username: String,
+    pub device_id: String,
+    pub device_name: String,
+    /// manual, auto, startup, reset oder init
+    pub trigger: String,
+    /// RFC 3339
+    pub started_at: String,
+    /// RFC 3339
+    pub finished_at: String,
+    pub uploaded: u32,
+    pub downloaded: u32,
+    pub deleted_remote: u32,
+    pub deleted_local: u32,
+    /// Anzahl fehlgeschlagener Dateien (in den anderen Zahlen nicht enthalten)
+    pub errors: u32,
+}
+
+#[ComplexObject(rename_fields = "snake_case")]
+impl SyncRunGql {
+    /// Die betroffenen Dateien
+    async fn items(&self, ctx: &Context<'_>) -> Result<Vec<SyncRunItemGql>> {
+        let state = ctx.data::<crate::AppState>()?;
+        let items = crate::db::list_sync_run_items(&state.db, self.id).await
+            .map_err(|e| Error::new(e.to_string()))?;
+        Ok(items.into_iter()
+            .map(|i| SyncRunItemGql { action: i.action, path: i.path, size: i.size, error: i.error })
+            .collect())
+    }
+}
+
+impl From<crate::db::SyncRun> for SyncRunGql {
+    fn from(r: crate::db::SyncRun) -> Self {
+        Self {
+            id: r.id,
+            username: r.username,
+            device_id: r.device_id,
+            device_name: r.device_name,
+            trigger: r.trigger_kind,
+            started_at: r.started_at.to_rfc3339(),
+            finished_at: r.finished_at.to_rfc3339(),
+            uploaded: r.uploaded,
+            downloaded: r.downloaded,
+            deleted_remote: r.deleted_remote,
+            deleted_local: r.deleted_local,
+            errors: r.errors,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct SyncRunItemGql {
+    /// upload, download, delete_remote oder delete_local
+    pub action: String,
+    pub path: String,
+    /// Größe in Bytes (bei Upload und Download)
+    pub size: Option<i64>,
+    /// Fehlermeldung; `null`, wenn die Aktion erfolgreich war
+    pub error: Option<String>,
+}
+
+#[derive(SimpleObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct SyncLogPageGql {
+    /// Anzahl aller Einträge, die der Nutzer sehen darf
+    pub total: i64,
+    /// Neueste zuerst
+    pub runs: Vec<SyncRunGql>,
+}
+
+#[derive(InputObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct SyncRunInput {
+    /// Vom Client erzeugte UUID; ein erneutes Senden erzeugt keinen zweiten Eintrag.
+    pub run_id: String,
+    pub device_id: String,
+    pub device_name: String,
+    /// manual, auto, startup, reset oder init
+    pub trigger: String,
+    /// Unix-Zeit in Millisekunden
+    pub started_at: i64,
+    /// Unix-Zeit in Millisekunden
+    pub finished_at: i64,
+    pub items: Vec<SyncRunItemInput>,
+}
+
+#[derive(InputObject)]
+#[graphql(rename_fields = "snake_case")]
+pub struct SyncRunItemInput {
+    /// upload, download, delete_remote oder delete_local
+    pub action: String,
+    pub path: String,
+    pub size: Option<i64>,
+    pub error: Option<String>,
+}
+
 /// Ein API-Token (z. B. für MCP). Der Token-Wert selbst wird nur beim Erstellen angezeigt.
 #[derive(SimpleObject)]
 #[graphql(rename_fields = "snake_case")]
